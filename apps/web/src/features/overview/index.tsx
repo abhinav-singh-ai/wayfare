@@ -68,8 +68,8 @@ function Countdown({ trip, query }: { trip: TripWithMembers; query: SummaryQuery
   let hero: ReactNode;
   let unit: ReactNode;
 
-  if (summary.daysUntilStart > 0) {
-    const n = summary.daysUntilStart;
+  const n = Math.ceil((new Date(trip.startDate).getTime() - Date.now()) / 86_400_000);
+  if (n > 0) {
     eyebrow = 'Countdown';
     hero = <span className="tabular-nums">{n}</span>;
     unit = n === 1 ? 'day to go' : 'days to go';

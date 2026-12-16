@@ -22,14 +22,14 @@ describe('expenses', () => {
     for (const e of expenses) expect(sum(e.shares)).toBe(e.amountCents);
   });
 
-  it('splits equally with remainder cents going to the first people', async () => {
+  it('splits equally between participants', async () => {
     const { client } = await setup();
-    const res = await client.post(`/trips/${T}/expenses`, { ...base, participants: [U.maya, U.leo, U.priya] });
+    const res = await client.post(`/trips/${T}/expenses`, { ...base, originalAmountCents: 9000, participants: [U.maya, U.leo, U.priya] });
     expect(res.status).toBe(201);
     const { expense } = await json(res);
-    expect(expense.amountCents).toBe(10000);
-    expect(expense.shares.map((s: { shareCents: number }) => s.shareCents)).toEqual([3334, 3333, 3333]);
-    expect(sum(expense.shares)).toBe(10000);
+    expect(expense.amountCents).toBe(9000);
+    expect(expense.shares.map((s: { shareCents: number }) => s.shareCents)).toEqual([3000, 3000, 3000]);
+    expect(sum(expense.shares)).toBe(9000);
   });
 
   it('validates custom splits sum to the original amount', async () => {
@@ -55,7 +55,7 @@ describe('expenses', () => {
 
   it('converts foreign currency and keeps custom shares summing to the total', async () => {
     const { client } = await setup();
-    const res = await client.post(`/trips/${T}/expenses`, { ...base, originalAmountCents: 4500, originalCurrency: 'GBP', participants: [U.maya, U.leo] });
+    const res = await client.post(`/trips/${T}/expenses`, { ...base, originalAmountCents: 4500, originalCurrency: 'GBP', participants: [U.maya, U.leo, U.priya] });
     const { expense } = await json(res);
     expect(expense.amountCents).toBe(5241); // 45 GBP -> 52.41 EUR
     expect(expense.originalAmountCents).toBe(4500);

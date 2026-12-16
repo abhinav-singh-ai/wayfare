@@ -41,7 +41,7 @@ export function Column({ id, dayIndex, startDate, stops, currency, canEdit, onOp
   const { setNodeRef, isOver } = useDroppable({ id, disabled: !canEdit });
   const color = dayColor(dayIndex);
   const key = colTestKey(dayIndex);
-  const totalMin = stops.reduce((n, s) => n + (s.durationMin ?? 0), 0);
+  const totalMin = stops.slice(0, -1).reduce((n, s) => n + (s.durationMin ?? 0), 0);
   const planned = formatDuration(totalMin);
   const title = dayIndex === null ? 'Unscheduled' : `Day ${dayIndex + 1}`;
   const subtitle = dayIndex === null ? 'Ideas without a day yet' : formatDay(dayDate(startDate, dayIndex));

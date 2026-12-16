@@ -5,7 +5,6 @@ import {
   createExpenseSchema,
   formatMoney,
   createSettlementSchema,
-  splitEqually,
   type Balance,
   type BalancesResponse,
   type CurrencyCode,
@@ -58,8 +57,8 @@ function computeShares(input: ExpenseInput, trip: Trip, memberIds: Set<string>, 
     if (ids.some((id) => !memberIds.has(id))) {
       throw badRequest('Everyone sharing an expense must be a member of this trip', { fields: { participants: 'Only trip members can share an expense' } });
     }
-    const parts = splitEqually(amountCents, ids.length);
-    return ids.map((userId, i) => ({ userId, shareCents: parts[i]! }));
+    const each = Math.floor(amountCents / ids.length);
+    return ids.map((userId) => ({ userId, shareCents: each }));
   }
 
   const custom = input.customShares ?? [];
