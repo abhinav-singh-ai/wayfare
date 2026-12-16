@@ -6,7 +6,7 @@
 /* Scan the shared component package for class names too. */
 @source '../../../packages/ui/src';
 
-@theme {
+@theme static {
   --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Fraunces Variable', ui-serif, Georgia, serif;
 
