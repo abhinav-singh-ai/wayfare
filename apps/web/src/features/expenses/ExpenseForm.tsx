@@ -14,7 +14,7 @@ import {
   type Member,
   type Trip,
 } from '@wayfare/shared';
-import { Avatar, Button, ConfirmDialog, Field, Input, Modal, Select, SegmentedControl, cn, useToast } from '@wayfare/ui';
+import { Avatar, Button, ConfirmDialog, Field, Input, Modal, Select, SegmentedControl, cn } from '@wayfare/ui';
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../lib/api';
 import { useDeleteExpense, useSaveExpense } from './hooks';
@@ -60,8 +60,7 @@ export function ExpenseModal(props: Props) {
 }
 
 function ExpenseFormBody({ onClose, trip, members, expense, canDelete }: Props) {
-  const toast = useToast();
-  const del = useDeleteExpense(trip.id);
+  const del = useDeleteExpense(trip.id, expense ?? undefined);
   const [confirming, setConfirming] = useState(false);
   const save = useSaveExpense(trip.id, expense?.id);
   const tripCur = trip.currency;
@@ -113,12 +112,7 @@ function ExpenseFormBody({ onClose, trip, members, expense, canDelete }: Props) 
         ? { participants: orderedParticipants.map((m) => m.id) }
         : { customShares: members.filter((m) => customCents[m.id]! > 0).map((m) => ({ userId: m.id, shareCents: customCents[m.id]! })) }),
     };
-    save.mutate(body, {
-      onSuccess: () => {
-        toast({ title: expense ? 'Expense updated' : 'Expense added', description: body.title, tone: 'success' });
-        onClose();
-      },
-    });
+    save.mutate(body, { onSuccess: onClose });
   };
 
   const toggle = (id: string) => setParticipants((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
@@ -295,11 +289,9 @@ function ExpenseFormBody({ onClose, trip, members, expense, canDelete }: Props) 
           onConfirm={() =>
             del.mutate(expense.id, {
               onSuccess: () => {
-                toast({ title: 'Expense deleted', description: expense.title, tone: 'success' });
                 setConfirming(false);
                 onClose();
               },
-              onError: (e) => toast({ title: 'Could not delete', description: e.message, tone: 'error' }),
             })
           }
         />

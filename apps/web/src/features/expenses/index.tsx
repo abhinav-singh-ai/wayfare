@@ -1,5 +1,5 @@
 import { EXPENSE_CATEGORY_LABELS, formatDay, formatMoney, type BalancesResponse, type Expense, type ExpenseCategory } from '@wayfare/shared';
-import { Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Select, Skeleton, cn, useToast } from '@wayfare/ui';
+import { Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Select, Skeleton, cn } from '@wayfare/ui';
 import { Plus, Receipt } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useUser } from '../../lib/auth';
@@ -13,10 +13,12 @@ import { CATEGORY_COLORS, CATEGORY_ICONS, CATEGORY_ORDER } from './meta';
 export default function ExpensesPage() {
   const { trip, members, canEdit, memberById } = useTripContext();
   const me = useUser();
-  const toast = useToast();
   const expensesQ = useExpenses(trip.id);
   const balancesQ = useBalances(trip.id);
-  const settle = useCreateSettlement(trip.id);
+  const settle = useCreateSettlement(
+    trip.id,
+    (input) => `${first(input.fromUserId)} paid ${first(input.toUserId)} ${formatMoney(input.amountCents, trip.currency)}`,
+  );
 
   const [category, setCategory] = useState<ExpenseCategory | 'all'>('all');
   const [person, setPerson] = useState<string>('all');
@@ -71,13 +73,7 @@ export default function ExpensesPage() {
     if (!settling) return;
     settle.mutate(
       { fromUserId: settling.fromUserId, toUserId: settling.toUserId, amountCents: settling.amountCents },
-      {
-        onSuccess: () => {
-          toast({ title: 'Settled up', description: `${first(settling.fromUserId)} paid ${first(settling.toUserId)} ${formatMoney(settling.amountCents, cur)}`, tone: 'success' });
-          setSettling(null);
-        },
-        onError: (e) => toast({ title: 'Could not record payment', description: e.message, tone: 'error' }),
-      },
+      { onSuccess: () => setSettling(null) },
     );
   };
 

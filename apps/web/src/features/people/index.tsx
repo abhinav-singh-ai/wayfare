@@ -47,10 +47,9 @@ export default function PeoplePage() {
 
 function MemberCard({ member, isMe }: { member: Member; isMe: boolean }) {
   const { trip, isOwner } = useTripContext();
-  const toast = useToast();
   const navigate = useNavigate();
-  const changeRole = useChangeRole(trip.id);
-  const remove = useRemoveMember(trip.id);
+  const changeRole = useChangeRole(trip.id, member);
+  const remove = useRemoveMember(trip.id, member, { isMe, tripName: trip.name });
   const [confirming, setConfirming] = useState(false);
 
   const canManage = isOwner && member.role !== 'owner';
@@ -58,30 +57,16 @@ function MemberCard({ member, isMe }: { member: Member; isMe: boolean }) {
   const role = changeRole.isPending ? changeRole.variables.role : member.role;
 
   const onRole = (next: 'editor' | 'viewer') => {
-    changeRole.mutate(
-      { userId: member.id, role: next },
-      {
-        onSuccess: () => toast({ title: 'Role updated', description: `${member.name} is now ${next === 'editor' ? 'an editor' : 'a viewer'}`, tone: 'success' }),
-        onError: (e) => toast({ title: 'Could not change role', description: e.message, tone: 'error' }),
-      },
-    );
+    changeRole.mutate({ userId: member.id, role: next });
   };
 
   const onRemove = () => {
     remove.mutate(member.id, {
       onSuccess: () => {
         setConfirming(false);
-        if (isMe) {
-          toast({ title: 'You left the trip', description: trip.name, tone: 'success' });
-          navigate('/trips');
-        } else {
-          toast({ title: 'Removed from trip', description: member.name, tone: 'success' });
-        }
+        if (isMe) navigate('/trips');
       },
-      onError: (e) => {
-        setConfirming(false);
-        toast({ title: 'Could not remove', description: e.message, tone: 'error' });
-      },
+      onError: () => setConfirming(false),
     });
   };
 
@@ -148,7 +133,6 @@ function MemberCard({ member, isMe }: { member: Member; isMe: boolean }) {
 
 function InviteCard() {
   const { trip } = useTripContext();
-  const toast = useToast();
   const create = useCreateInvite(trip.id);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'editor' | 'viewer'>('editor');
@@ -165,7 +149,6 @@ function InviteCard() {
         onSuccess: ({ invite }) => {
           setEmail('');
           setCreated(invite);
-          toast({ title: 'Invite created', description: `Share the link with ${invite.email}`, tone: 'success' });
         },
       },
     );
@@ -282,8 +265,7 @@ function PendingInvites() {
 }
 
 function PendingInvite({ invite, tripId }: { invite: Invite; tripId: string }) {
-  const toast = useToast();
-  const revoke = useRevokeInvite(tripId);
+  const revoke = useRevokeInvite(tripId, invite);
   const { copy, fallback } = useCopyLink();
   return (
     <li>
@@ -302,12 +284,7 @@ function PendingInvite({ invite, tripId }: { invite: Invite; tripId: string }) {
             variant="ghost"
             icon={<Trash2 className="size-4" />}
             loading={revoke.isPending}
-            onClick={() =>
-              revoke.mutate(invite.id, {
-                onSuccess: () => toast({ title: 'Invite revoked', description: invite.email }),
-                onError: (e) => toast({ title: 'Could not revoke', description: e.message, tone: 'error' }),
-              })
-            }
+            onClick={() => revoke.mutate(invite.id)}
           >
             Revoke
           </Button>
