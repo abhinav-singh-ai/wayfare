@@ -6,6 +6,7 @@ import { cn } from '@wayfare/ui';
 import { Plus } from 'lucide-react';
 import { dayColor } from '../../lib/trips';
 import { StopCardView } from './StopCard';
+import { dayTotalMinutes } from './dayTotal';
 import { colTestKey, formatDuration } from './board';
 
 function SortableCard({ stop, currency, color, canEdit, onOpen }: { stop: Stop; currency: CurrencyCode; color: string; canEdit: boolean; onOpen: () => void }) {
@@ -41,7 +42,7 @@ export function Column({ id, dayIndex, startDate, stops, currency, canEdit, onOp
   const { setNodeRef, isOver } = useDroppable({ id, disabled: !canEdit });
   const color = dayColor(dayIndex);
   const key = colTestKey(dayIndex);
-  const totalMin = stops.slice(0, -1).reduce((n, s) => n + (s.durationMin ?? 0), 0);
+  const totalMin = dayTotalMinutes(stops);
   const planned = formatDuration(totalMin);
   const title = dayIndex === null ? 'Unscheduled' : `Day ${dayIndex + 1}`;
   const subtitle = dayIndex === null ? 'Ideas without a day yet' : formatDay(dayDate(startDate, dayIndex));
