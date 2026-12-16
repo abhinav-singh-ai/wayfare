@@ -12,10 +12,12 @@ import { TripLayout } from './layouts/TripLayout';
 import { RequireAuth } from './lib/auth';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { SignupPage } from './pages/SignupPage';
 import { TripsPage } from './pages/TripsPage';
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/signup', element: <SignupPage /> },
   {
     element: (
       <RequireAuth>
