@@ -14,7 +14,7 @@ const CONDITIONS: Record<WeatherCondition, { label: string; Icon: LucideIcon; to
   fog: { label: 'Fog', Icon: CloudFog, tone: 'text-muted' },
 };
 
-/** Weather for the trip dates. Mock data for now; the strip does not care where it comes from. */
+/** Weather for the trip dates. The API says whether it is a live forecast or simulated. */
 export function WeatherStrip({ tripId }: { tripId: string }) {
   const query = useQuery({
     queryKey: ['trip', tripId, 'weather'],
@@ -28,6 +28,11 @@ export function WeatherStrip({ tripId }: { tripId: string }) {
           Weather on the trip
         </h2>
         {query.data?.source === 'mock' && <p className="text-xs text-muted">Forecast is simulated · highs and lows in °C</p>}
+        {query.data?.source === 'live' && (
+          <p className="text-xs text-muted" data-testid="weather-source-live">
+            Live forecast · Open-Meteo · highs and lows in °C
+          </p>
+        )}
       </div>
 
       {query.isLoading ? (
