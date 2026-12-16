@@ -1,10 +1,11 @@
-import { COVER_COLORS, CURRENCY_CODES, addDays, daysBetween, formatDateRange, todayIso, type CreateTripInput, type CurrencyCode, type TripWithMembers } from '@wayfare/shared';
+import { COVER_COLORS, CURRENCY_CODES, addDays, daysBetween, formatDateRange, todayIso, type CreateTripInput, type CurrencyCode, type Template, type TripWithMembers } from '@wayfare/shared';
 import { AvatarStack, Badge, Button, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, cn, useToast } from '@wayfare/ui';
 import { Plus, Plane } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ApiError } from '../lib/api';
 import { useUser } from '../lib/auth';
+import { useStartFromTemplate, useTemplates } from '../lib/templates';
 import { useCreateTrip, useTrips } from '../lib/trips';
 
 export function TripsPage() {
@@ -109,8 +110,12 @@ function TripCard({ trip, today, muted }: { trip: TripWithMembers; today: string
 
 function CreateTripModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const create = useCreateTrip();
+  const startFrom = useStartFromTemplate();
+  const templates = useTemplates();
   const navigate = useNavigate();
   const toast = useToast();
+  const [templateId, setTemplateId] = useState('');
+  const template: Template | null = templates.data?.find((t) => t.id === templateId) ?? null;
   const defaultStart = addDays(todayIso(), 30);
   const [form, setForm] = useState<CreateTripInput>({
     name: '',
@@ -120,18 +125,36 @@ function CreateTripModal({ open, onClose }: { open: boolean; onClose: () => void
     currency: 'EUR',
     coverColor: COVER_COLORS[0],
   });
-  const fields = create.error instanceof ApiError ? create.error.fields : {};
+  const error = create.error ?? startFrom.error;
+  const fields = error instanceof ApiError ? error.fields : {};
+  const pending = create.isPending || startFrom.isPending;
   const set = <K extends keyof CreateTripInput>(k: K, v: CreateTripInput[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // A template fixes the trip's length, so the end date follows the start date.
+  const endDate = template ? addDays(form.startDate, template.dayCount - 1) : form.endDate;
+
+  const pickTemplate = (id: string) => {
+    setTemplateId(id);
+    const t = templates.data?.find((x) => x.id === id);
+    if (t) setForm((f) => ({ ...f, name: t.name, destination: t.destination, currency: t.currency, coverColor: t.coverColor }));
+  };
+
+  const done = (trip: TripWithMembers, description: string) => {
+    toast({ title: 'Trip created', description, tone: 'success' });
+    onClose();
+    navigate(`/trips/${trip.id}`);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate(form, {
-      onSuccess: ({ trip }) => {
-        toast({ title: 'Trip created', description: trip.name, tone: 'success' });
-        onClose();
-        navigate(`/trips/${trip.id}`);
-      },
-    });
+    if (template) {
+      const { name, destination, startDate, currency, coverColor } = form;
+      startFrom.mutate(
+        { templateId: template.id, name, destination, startDate, currency, coverColor },
+        { onSuccess: ({ trip, stopCount }) => done(trip, `${trip.name} · ${stopCount} ${stopCount === 1 ? 'stop' : 'stops'} from your template`) },
+      );
+      return;
+    }
+    create.mutate(form, { onSuccess: ({ trip }) => done(trip, trip.name) });
   };
 
   return (
@@ -146,13 +169,31 @@ function CreateTripModal({ open, onClose }: { open: boolean; onClose: () => void
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="create-trip-form" loading={create.isPending}>
+          <Button type="submit" form="create-trip-form" loading={pending}>
             Create trip
           </Button>
         </>
       }
     >
       <form id="create-trip-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+        {templates.data && templates.data.length > 0 && (
+          <Field
+            label="Start from a template"
+            className="sm:col-span-2"
+            hint={template ? `Copies ${template.stopCount} ${template.stopCount === 1 ? 'stop' : 'stops'} over ${template.dayCount} ${template.dayCount === 1 ? 'day' : 'days'}. Dates follow your start date.` : 'Optional. Reuse the itinerary of a trip you saved.'}
+          >
+            {(p) => (
+              <Select {...p} value={templateId} onChange={(e) => pickTemplate(e.target.value)} data-testid="template-select">
+                <option value="">Blank trip</option>
+                {templates.data.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} · {t.dayCount} {t.dayCount === 1 ? 'day' : 'days'}, {t.stopCount} {t.stopCount === 1 ? 'stop' : 'stops'}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         <Field label="Trip name" error={fields.name} className="sm:col-span-2">
           {(p) => <Input {...p} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Summer in Sicily" autoFocus />}
         </Field>
@@ -163,7 +204,7 @@ function CreateTripModal({ open, onClose }: { open: boolean; onClose: () => void
           {(p) => <Input {...p} type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} />}
         </Field>
         <Field label="End" error={fields.endDate}>
-          {(p) => <Input {...p} type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} />}
+          {(p) => <Input {...p} type="date" value={endDate} disabled={!!template} onChange={(e) => set('endDate', e.target.value)} />}
         </Field>
         <Field label="Currency" error={fields.currency}>
           {(p) => (
@@ -190,9 +231,9 @@ function CreateTripModal({ open, onClose }: { open: boolean; onClose: () => void
             ))}
           </div>
         </fieldset>
-        {create.error && !Object.keys(fields).length && (
+        {error && !Object.keys(fields).length && (
           <p role="alert" className="text-sm text-danger sm:col-span-2">
-            {create.error.message}
+            {error.message}
           </p>
         )}
       </form>
