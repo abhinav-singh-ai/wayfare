@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { COVER_COLORS, CURRENCY_CODES, tripLength, type CurrencyCode, type TripWithMembers, type UpdateTripInput } from '@wayfare/shared';
 import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, cn, useToast } from '@wayfare/ui';
-import { AlertTriangle, Lock, Trash2 } from 'lucide-react';
+import { AlertTriangle, BookmarkPlus, Lock, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { api, ApiError } from '../../lib/api';
+import { useSaveAsTemplate } from '../../lib/templates';
 import { tripKeys, useStops, useTripContext } from '../../lib/trips';
 
 export default function SettingsPage() {
@@ -28,6 +29,7 @@ export default function SettingsPage() {
       </div>
       {/* Keyed so the form resets to the saved values after a save. */}
       <SettingsForm key={`${trip.name}|${trip.destination}|${trip.startDate}|${trip.endDate}|${trip.currency}|${trip.coverColor}`} trip={trip} />
+      <TemplateCard trip={trip} />
       <DangerZone trip={trip} />
     </div>
   );
@@ -146,6 +148,87 @@ function SettingsForm({ trip }: { trip: TripWithMembers }) {
         </div>
       </form>
     </Card>
+  );
+}
+
+/* ---------- Save as template ---------- */
+
+function TemplateCard({ trip }: { trip: TripWithMembers }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-labelledby="template-heading">
+      <Card className="p-6">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Reuse</p>
+        <h3 id="template-heading" className="font-display text-2xl">
+          Save as template
+        </h3>
+        <p className="mb-4 mt-1 text-sm text-muted">
+          Keep this itinerary (days, stops, times and cost estimates) to start future trips from. Only you can see your templates. People, expenses and packing lists are not included.
+        </p>
+        <Button variant="secondary" icon={<BookmarkPlus className="size-4" />} onClick={() => setOpen(true)} data-testid="save-as-template">
+          Save as template
+        </Button>
+      </Card>
+      <SaveTemplateModal trip={trip} open={open} onClose={() => setOpen(false)} />
+    </section>
+  );
+}
+
+function SaveTemplateModal({ trip, open, onClose }: { trip: TripWithMembers; open: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const stops = useStops(trip.id);
+  const save = useSaveAsTemplate(trip.id);
+  const [name, setName] = useState(trip.name);
+  const count = stops.data?.length;
+  const fields = save.error instanceof ApiError ? save.error.fields : {};
+
+  const close = () => {
+    save.reset();
+    setName(trip.name);
+    onClose();
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    save.mutate(name, {
+      onSuccess: ({ template }) => {
+        toast({ title: 'Saved as template', description: `${template.name} · ${template.stopCount} ${template.stopCount === 1 ? 'stop' : 'stops'}`, tone: 'success' });
+        close();
+      },
+    });
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      size="sm"
+      title="Save as template"
+      description={count === undefined ? undefined : `${tripLength(trip.startDate, trip.endDate)} days and ${count} ${count === 1 ? 'stop' : 'stops'} will be saved.`}
+      testId="save-template-modal"
+      footer={
+        <>
+          <Button variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" form="save-template-form" loading={save.isPending} disabled={!name.trim()} data-testid="confirm-save-template">
+            Save template
+          </Button>
+        </>
+      }
+    >
+      <form id="save-template-form" onSubmit={submit} className="space-y-3" noValidate>
+        <Field label="Template name" error={fields.name}>
+          {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />}
+        </Field>
+        {save.error && !Object.keys(fields).length && (
+          <p role="alert" className="text-sm text-danger">
+            {save.error.message}
+          </p>
+        )}
+      </form>
+    </Modal>
   );
 }
 
