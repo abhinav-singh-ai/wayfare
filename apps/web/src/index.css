@@ -46,6 +46,28 @@
   }
 }
 
+/* Soft expanding ring around people who are on the trip right now. */
+@keyframes presence-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.6);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px rgb(255 255 255 / 0);
+  }
+}
+
+.presence-ring {
+  animation: presence-pulse 2.4s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presence-ring {
+    animation: none;
+    box-shadow: 0 0 0 2px rgb(255 255 255 / 0.5);
+  }
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

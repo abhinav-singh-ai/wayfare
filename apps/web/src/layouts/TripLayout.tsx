@@ -1,8 +1,10 @@
 import { formatDateRange } from '@wayfare/shared';
-import { AvatarStack, Badge, ErrorState, Skeleton, cn } from '@wayfare/ui';
+import { Avatar, AvatarStack, Badge, ErrorState, Skeleton, cn } from '@wayfare/ui';
 import { ArrowLeft } from 'lucide-react';
 import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { ApiError } from '../lib/api';
+import { useUser } from '../lib/auth';
+import { usePresence } from '../lib/presence';
 import { TripProvider, useTrip } from '../lib/trips';
 
 const TABS = [
@@ -20,6 +22,8 @@ const ROLE_TONE = { owner: 'accent', editor: 'sky', viewer: 'neutral' } as const
 export function TripLayout() {
   const { tripId = '' } = useParams();
   const { data: trip, isLoading, error, refetch } = useTrip(tripId);
+  const me = useUser();
+  const { others } = usePresence(trip ? tripId : undefined, me.id);
 
   if (isLoading) {
     return (
@@ -61,6 +65,19 @@ export function TripLayout() {
               <p className="mt-2 text-sm font-medium text-white/85">{formatDateRange(trip.startDate, trip.endDate)}</p>
             </div>
             <div className="flex items-center gap-3">
+              {others.length > 0 && (
+                <div className="flex items-center gap-2" data-testid="here-now">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/80">Here now</span>
+                  <ul className="flex items-center -space-x-2" aria-label="People viewing this trip right now">
+                    {others.map((u) => (
+                      <li key={u.id} className="relative rounded-full" data-testid={`here-now-${u.id}`}>
+                        <span aria-hidden className="presence-ring pointer-events-none absolute inset-0 rounded-full" />
+                        <Avatar name={u.name} color={u.avatarColor} size={32} className="relative" />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <Badge tone={ROLE_TONE[trip.role]} className="border-white/30 bg-white/15 text-white">
                 {trip.role}
               </Badge>
