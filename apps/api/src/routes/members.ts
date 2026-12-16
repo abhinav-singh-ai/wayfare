@@ -24,21 +24,26 @@ export function memberRoutes(db: Db) {
   /* ---------- Trip settings ---------- */
 
   r.patch('/trips/:tripId', async (c) => {
-    const { trip } = requireTripRole(db, c, c.req.param('tripId'), 'owner');
+    const tripId = c.req.param('tripId');
+    requireTripRole(db, c, tripId, 'viewer');
     const input = await parseBody(c, updateTripSchema);
+    // Editors may change the notes; every other field is owner-only.
+    const onlyNotes = Object.entries(input).every(([key, v]) => key === 'notes' || v === undefined);
+    const { trip, role } = requireTripRole(db, c, tripId, onlyNotes ? 'editor' : 'owner');
     const merged = { ...trip, ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) };
     if (merged.endDate < merged.startDate) {
       throw badRequest('End date must be on or after the start date', { fields: { endDate: 'End date must be on or after the start date' } });
     }
     const newLength = tripLength(merged.startDate, merged.endDate);
     tx(db, () => {
-      db.prepare('UPDATE trips SET name = ?, destination = ?, startDate = ?, endDate = ?, currency = ?, coverColor = ? WHERE id = ?').run(
+      db.prepare('UPDATE trips SET name = ?, destination = ?, startDate = ?, endDate = ?, currency = ?, coverColor = ?, notes = ? WHERE id = ?').run(
         merged.name,
         merged.destination,
         merged.startDate,
         merged.endDate,
         merged.currency,
         merged.coverColor,
+        merged.notes,
         trip.id,
       );
       // Shorter trip: stops on removed days become unscheduled, appended after the existing unscheduled ones.
@@ -52,7 +57,7 @@ export function memberRoutes(db: Db) {
         for (const s of orphaned) move.run(pos++, s.id);
       }
     });
-    return c.json({ trip: tripWithMembers(db, getTrip(db, trip.id)!, 'owner') });
+    return c.json({ trip: tripWithMembers(db, getTrip(db, trip.id)!, role) });
   });
 
   r.delete('/trips/:tripId', (c) => {

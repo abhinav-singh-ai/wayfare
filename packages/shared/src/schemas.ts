@@ -34,8 +34,10 @@ export const createTripSchema = z
   .object({ ...tripFields, coverColor: tripFields.coverColor.optional() })
   .refine((t) => t.endDate >= t.startDate, { message: 'End date must be on or after the start date', path: ['endDate'] });
 
+export const TRIP_NOTES_MAX = 2000;
+
 export const updateTripSchema = z
-  .object(tripFields)
+  .object({ ...tripFields, notes: z.string().max(TRIP_NOTES_MAX, `Keep notes under ${TRIP_NOTES_MAX} characters`) })
   .partial()
   .refine((t) => !t.startDate || !t.endDate || t.endDate >= t.startDate, {
     message: 'End date must be on or after the start date',

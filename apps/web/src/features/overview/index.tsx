@@ -1,5 +1,5 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   STOP_KIND_LABELS,
   dayDate,
@@ -7,17 +7,18 @@ import {
   formatDateRange,
   formatDay,
   formatMoney,
+  TRIP_NOTES_MAX,
   todayIso,
   type Member,
   type Stop,
   type TripSummary,
   type TripWithMembers,
 } from '@wayfare/shared';
-import { Avatar, Badge, Card, ErrorState, ProgressBar, Skeleton, cn } from '@wayfare/ui';
-import { ArrowRight, Backpack, CalendarDays, Check, MapPin, Receipt, Users, type LucideIcon } from 'lucide-react';
+import { Avatar, Badge, Button, Card, ErrorState, Field, ProgressBar, Skeleton, Textarea, cn, useToast } from '@wayfare/ui';
+import { ArrowRight, Backpack, CalendarDays, Check, MapPin, Pencil, Receipt, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
-import { api } from '../../lib/api';
-import { useTripContext } from '../../lib/trips';
+import { api, ApiError } from '../../lib/api';
+import { tripKeys, useTripContext } from '../../lib/trips';
 import { WeatherStrip } from './WeatherStrip';
 
 // Owner: Overview feature. Route: /trips/:tripId (index). See docs/AGENTS.md.
@@ -34,7 +35,7 @@ function useSummary(tripId: string): SummaryQuery {
 }
 
 export default function OverviewPage() {
-  const { trip, members } = useTripContext();
+  const { trip, members, canEdit } = useTripContext();
   const summary = useSummary(trip.id);
 
   return (
@@ -47,6 +48,8 @@ export default function OverviewPage() {
       <StatTiles tripId={trip.id} currency={trip.currency} query={summary} />
 
       <WeatherStrip tripId={trip.id} />
+
+      <TripNotes trip={trip} canEdit={canEdit} />
 
       <WhosComing members={members} />
     </div>
@@ -259,5 +262,82 @@ function WhosComing({ members }: { members: Member[] }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/* ---------- Trip notes ---------- */
+
+function TripNotes({ trip, canEdit }: { trip: TripWithMembers; canEdit: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const notes = trip.notes ?? '';
+
+  return (
+    <section aria-labelledby="overview-notes" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="overview-notes" className="text-xs font-bold uppercase tracking-[0.14em] text-muted">
+          Trip notes
+        </h2>
+        {canEdit && !editing && (
+          <Button variant="secondary" size="sm" icon={<Pencil className="size-3.5" aria-hidden />} onClick={() => setEditing(true)} data-testid="notes-edit">
+            Edit
+          </Button>
+        )}
+      </div>
+      <Card data-testid="trip-notes" className="p-5 sm:p-6">
+        {editing ? (
+          <NotesEditor tripId={trip.id} initial={notes} onDone={() => setEditing(false)} />
+        ) : notes.trim() ? (
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink/90" data-testid="notes-text">
+            {notes}
+          </p>
+        ) : (
+          <p className="text-sm text-muted" data-testid="notes-empty">
+            {canEdit ? 'No notes yet. Add the things everyone should know: the flat door code, who is bringing the speaker, the plan if it rains.' : 'No notes yet.'}
+          </p>
+        )}
+      </Card>
+    </section>
+  );
+}
+
+function NotesEditor({ tripId, initial, onDone }: { tripId: string; initial: string; onDone: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [value, setValue] = useState(initial);
+  const save = useMutation({
+    mutationFn: (notes: string) => api.patch<{ trip: TripWithMembers }>(`/trips/${tripId}`, { notes }),
+    onSuccess: () => {
+      toast({ title: 'Notes saved', tone: 'success' });
+      qc.invalidateQueries({ queryKey: tripKeys.trip(tripId) });
+      qc.invalidateQueries({ queryKey: tripKeys.all });
+      onDone();
+    },
+  });
+  const error = save.error instanceof ApiError ? (save.error.fields.notes ?? save.error.message) : save.error?.message;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate(value);
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3" data-testid="notes-form">
+      <Field label="Trip notes" error={error}>
+        {(p) => <Textarea {...p} value={value} onChange={(e) => setValue(e.target.value)} rows={6} maxLength={TRIP_NOTES_MAX} autoFocus />}
+      </Field>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs tabular-nums text-muted">
+          {value.length} / {TRIP_NOTES_MAX}
+        </span>
+        <div className="flex gap-2">
+          <Button type="button" variant="ghost" onClick={onDone} disabled={save.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={save.isPending} disabled={value === initial}>
+            Save notes
+          </Button>
+        </div>
+      </div>
+    </form>
   );
 }

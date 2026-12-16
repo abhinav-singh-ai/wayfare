@@ -33,7 +33,7 @@ export default function SettingsPage() {
   );
 }
 
-type Form = Required<UpdateTripInput>;
+type Form = Required<Omit<UpdateTripInput, 'notes'>>;
 
 function SettingsForm({ trip }: { trip: TripWithMembers }) {
   const toast = useToast();

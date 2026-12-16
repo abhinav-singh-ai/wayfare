@@ -19,6 +19,7 @@ export interface Trip {
   endDate: string;
   currency: CurrencyCode;
   coverColor: string;
+  notes: string;
   ownerId: string;
   createdAt: string;
 }

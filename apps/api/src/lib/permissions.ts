@@ -10,7 +10,7 @@ export interface Membership {
 }
 
 export function getTrip(db: Db, tripId: string): Trip | null {
-  const row = db.prepare('SELECT id, name, destination, startDate, endDate, currency, coverColor, ownerId, createdAt FROM trips WHERE id = ?').get(tripId) as
+  const row = db.prepare('SELECT id, name, destination, startDate, endDate, currency, coverColor, notes, ownerId, createdAt FROM trips WHERE id = ?').get(tripId) as
     | Trip
     | undefined;
   return row ? { ...row } : null;
