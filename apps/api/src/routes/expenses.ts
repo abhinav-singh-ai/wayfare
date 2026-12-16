@@ -3,6 +3,7 @@ import {
   RATES_PER_USD,
   convertCents,
   createExpenseSchema,
+  formatMoney,
   createSettlementSchema,
   splitEqually,
   type Balance,
@@ -70,7 +71,7 @@ function computeShares(input: ExpenseInput, trip: Trip, memberIds: Set<string>, 
   const total = custom.reduce((sum, s) => sum + s.shareCents, 0);
   if (total !== input.originalAmountCents) {
     const diff = input.originalAmountCents - total;
-    const msg = `Custom shares must add up to the expense amount (${diff > 0 ? `${diff} minor units left to assign` : `${-diff} minor units over`})`;
+    const msg = `Custom shares must add up to the expense amount (${formatMoney(Math.abs(diff), input.originalCurrency)} ${diff > 0 ? 'left to assign' : 'over'})`;
     throw badRequest(msg, { fields: { customShares: msg } });
   }
   const shares = custom.map((s) => ({ userId: s.userId, shareCents: convertCents(s.shareCents, input.originalCurrency, trip.currency) }));
