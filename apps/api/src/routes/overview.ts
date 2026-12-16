@@ -92,14 +92,14 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-/** Typical daily high for a date: a sine curve over the year, 8°C in early January to 28°C in early July. */
+/** Typical daily high for a date: a sine curve over the year, 13°C in early January to 29°C in early July (a mild, temperate default). */
 export function seasonalHighC(date: string): number {
   const dt = new Date(parseIsoDate(date));
   const month = dt.getUTCMonth();
   const day = dt.getUTCDate();
   const daysInMonth = new Date(Date.UTC(dt.getUTCFullYear(), month + 1, 0)).getUTCDate();
   const yearFraction = (month + (day - 1) / daysInMonth) / 12;
-  return 18 + 10 * Math.sin(2 * Math.PI * (yearFraction - 0.25));
+  return 21 + 8 * Math.sin(2 * Math.PI * (yearFraction - 0.25));
 }
 
 const CONDITION_WEIGHTS: [WeatherCondition, number][] = [
@@ -129,7 +129,7 @@ const PRECIP_RANGE: Record<WeatherCondition, [number, number]> = {
 export function forecastDay(destination: string, date: string): WeatherDay {
   const rand = mulberry32(hash32(`${destination}|${date}`));
   const high = Math.round(seasonalHighC(date) + (rand() * 6 - 3));
-  const low = high - (5 + Math.floor(rand() * 5));
+  const low = high - (4 + Math.floor(rand() * 4));
 
   const weighted: [WeatherCondition, number][] = high < 4 ? [...CONDITION_WEIGHTS, ['snow', SNOW_WEIGHT]] : CONDITION_WEIGHTS;
   const total = weighted.reduce((sum, [, w]) => sum + w, 0);

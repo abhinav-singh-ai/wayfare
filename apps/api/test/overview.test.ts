@@ -84,8 +84,8 @@ describe('forecast generator', () => {
   });
 
   it('follows the seasonal curve: cooler in January, warmer in July', () => {
-    expect(seasonalHighC('2027-01-01')).toBeLessThan(10);
-    expect(seasonalHighC('2027-07-01')).toBeGreaterThan(26);
+    expect(seasonalHighC('2027-01-01')).toBeLessThan(15);
+    expect(seasonalHighC('2027-07-01')).toBeGreaterThan(27);
   });
 
   it('keeps every field in range and matches precipitation to condition', () => {
