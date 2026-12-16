@@ -179,3 +179,34 @@ describe('rates', () => {
     expect((await app.request('/api/rates')).status).toBe(401);
   });
 });
+
+describe('expenses CSV export', () => {
+  it('exports every expense with decimal amounts and a share column per member', async () => {
+    const { client } = await setup();
+    const res = await client.get(`/trips/${T}/expenses.csv`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="lisbon-porto-expenses.csv"');
+    const lines = (await res.text()).trimEnd().split('\r\n');
+    expect(lines[0]).toBe('date,title,category,paid_by,amount,currency,original_amount,original_currency,split_type,share_maya,share_leo,share_priya,share_sam');
+    expect(lines).toHaveLength(10);
+    const gbp = lines.find((l) => l.includes('Lounge passes'))!;
+    expect(gbp).toMatch(/,52\.41,EUR,45\.00,GBP,equal,26\.20,26\.21,0\.00,0\.00$/);
+    const sintra = lines.find((l) => l.includes('Sintra'))!;
+    expect(sintra.split(',').slice(-4)).toEqual(['30.00', '30.00', '0.00', '20.00']);
+  });
+
+  it('quotes titles containing commas, quotes and line breaks', async () => {
+    const { client } = await setup();
+    await client.post(`/trips/${T}/expenses`, { ...base, title: 'Dinner, "the good" place\nlate', participants: [U.maya] });
+    const text = await (await client.get(`/trips/${T}/expenses.csv`)).text();
+    expect(text).toContain('"Dinner, ""the good"" place\nlate"');
+  });
+
+  it('is readable by viewers, hidden from non-members and requires login', async () => {
+    const { app, client } = await setup('sam');
+    expect((await client.get(`/trips/${T}/expenses.csv`)).status).toBe(200);
+    expect((await client.get('/trips/trp_nope/expenses.csv')).status).toBe(404);
+    expect((await app.request(`/api/trips/${T}/expenses.csv`)).status).toBe(401);
+  });
+});
