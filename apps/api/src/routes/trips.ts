@@ -14,7 +14,7 @@ export function tripRoutes(db: Db) {
   r.get('/trips', (c) => {
     const rows = db
       .prepare(
-        `SELECT t.id, t.name, t.destination, t.startDate, t.endDate, t.currency, t.coverColor, t.ownerId, t.createdAt, m.role
+        `SELECT t.id, t.name, t.destination, t.startDate, t.endDate, t.currency, t.coverColor, t.notes, t.ownerId, t.createdAt, m.role
          FROM trips t JOIN tripMembers m ON m.tripId = t.id
          WHERE m.userId = ?`,
       )
@@ -37,6 +37,7 @@ export function tripRoutes(db: Db) {
       endDate: input.endDate,
       currency: input.currency,
       coverColor: input.coverColor ?? COVER_COLORS[0],
+      notes: '',
       ownerId: user.id,
       createdAt: nowIso(),
     };
