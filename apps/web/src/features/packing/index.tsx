@@ -1,10 +1,21 @@
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { PACKING_CATEGORY_LABELS, type Member, type PackingCategory, type PackingItem } from '@wayfare/shared';
 import { Avatar, EmptyState, ErrorState, ProgressBar, SegmentedControl, Skeleton, useToast } from '@wayfare/ui';
 import { Luggage } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useTripContext } from '../../lib/trips';
+import { EditItemModal } from './EditItemModal';
 import { usePacking, usePackingMutations } from './data';
-import { ItemRow } from './ItemRow';
+import { ItemRow, type SortableState } from './ItemRow';
 import { QuickAdd } from './QuickAdd';
 
 type View = 'person' | 'category';
@@ -14,10 +25,11 @@ const CATEGORIES = Object.keys(PACKING_CATEGORY_LABELS) as PackingCategory[];
 export default function PackingPage() {
   const { trip, canEdit, members, memberById } = useTripContext();
   const { data, isLoading, error, refetch } = usePacking(trip.id);
-  const { setChecked, add, remove, restore } = usePackingMutations(trip.id);
+  const { setChecked, add, remove, restore, update, reorder } = usePackingMutations(trip.id);
   const toast = useToast();
   const [view, setView] = useState<View>('person');
   const [hidePacked, setHidePacked] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   if (isLoading) return <PackingSkeleton />;
   if (error || !data) {
@@ -25,6 +37,7 @@ export default function PackingPage() {
   }
 
   const items = data.items;
+  const editing = editingId ? items.find((i) => i.id === editingId) ?? null : null;
   const packedCount = items.filter((i) => i.checked).length;
 
   const toggle = (item: PackingItem, checked: boolean) => {
@@ -47,8 +60,26 @@ export default function PackingPage() {
     });
   };
 
+  const patchItem = (item: PackingItem, patch: { label: string } | { quantity: number }, what: string) =>
+    update.mutate(
+      { id: item.id, patch },
+      { onError: (err) => toast({ title: `Could not ${what}`, description: `${(err as Error).message}. Your change was undone.`, tone: 'error' }) },
+    );
+
   const addItem = ({ label, category, assigneeId }: { label: string; category: PackingCategory; assigneeId: string | null }) =>
     add.mutateAsync({ label, category, assigneeId, quantity: 1 });
+
+  /**
+   * A section only shows some items (Hide packed), so `nextVisible` is the new order of those alone.
+   * The server wants the whole trip, so slot the new order into the positions the visible items already hold
+   * and leave every other item where it is.
+   */
+  const reorderVisible = (visible: PackingItem[], nextVisible: string[]) => {
+    const visibleIds = new Set(visible.map((i) => i.id));
+    let k = 0;
+    const full = items.map((i) => (visibleIds.has(i.id) ? nextVisible[k++]! : i.id));
+    reorder.mutate(full);
+  };
 
   const sections: SectionModel[] =
     view === 'person'
@@ -127,6 +158,8 @@ export default function PackingPage() {
               count={`${sectionPacked} / ${sectionItems.length} packed`}
               emptyText={sectionItems.length === 0 ? 'Nothing here yet.' : 'Everything here is packed.'}
               visible={visible}
+              canEdit={canEdit}
+              onReorder={(nextVisible) => reorderVisible(visible, nextVisible)}
               quickAdd={
                 canEdit ? (
                   <QuickAdd
@@ -139,14 +172,17 @@ export default function PackingPage() {
                   />
                 ) : null
               }
-              renderRow={(item) => (
+              renderRow={(item, sortable) => (
                 <ItemRow
-                  key={item.id}
                   item={item}
                   canEdit={canEdit}
                   showAssignee={view === 'category'}
                   assignee={memberById(item.assigneeId)}
+                  sortable={sortable}
                   onToggle={(checked) => toggle(item, checked)}
+                  onRename={(label) => patchItem(item, { label }, 'rename that item')}
+                  onEdit={() => setEditingId(item.id)}
+                  onQuantity={(quantity) => patchItem(item, { quantity }, 'change the quantity')}
                   onDelete={() => removeItem(item)}
                 />
               )}
@@ -154,6 +190,8 @@ export default function PackingPage() {
           );
         })}
       </div>
+
+      <EditItemModal tripId={trip.id} item={editing} members={members} onClose={() => setEditingId(null)} />
     </div>
   );
 }
@@ -175,6 +213,8 @@ function PackingSection({
   count,
   emptyText,
   visible,
+  canEdit,
+  onReorder,
   quickAdd,
   renderRow,
 }: {
@@ -184,9 +224,35 @@ function PackingSection({
   count: string;
   emptyText: string;
   visible: PackingItem[];
+  canEdit: boolean;
+  onReorder: (nextVisibleIds: string[]) => void;
   quickAdd: ReactNode;
-  renderRow: (item: PackingItem) => ReactNode;
+  renderRow: (item: PackingItem, sortable?: SortableState) => ReactNode;
 }) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const ids = visible.map((i) => i.id);
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    onReorder(arrayMove(ids, from, to));
+  };
+
+  const rows = visible.map((item) =>
+    canEdit ? (
+      <SortableItem key={item.id} id={item.id}>
+        {(sortable) => renderRow(item, sortable)}
+      </SortableItem>
+    ) : (
+      <Fragment key={item.id}>{renderRow(item)}</Fragment>
+    ),
+  );
+
   return (
     <section data-testid={`packing-section-${id}`} aria-labelledby={`packing-title-${id}`} className="rounded-3xl border border-line bg-card p-5 shadow-[0_1px_0_rgba(31,27,22,0.04),0_8px_24px_-16px_rgba(31,27,22,0.18)] sm:p-6">
       <header className="mb-4 flex items-center justify-between gap-3">
@@ -208,12 +274,25 @@ function PackingSection({
       {quickAdd}
 
       {visible.length > 0 ? (
-        <ul className="divide-y divide-line">{visible.map(renderRow)}</ul>
+        canEdit ? (
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+              <ul className="divide-y divide-line">{rows}</ul>
+            </SortableContext>
+          </DndContext>
+        ) : (
+          <ul className="divide-y divide-line">{rows}</ul>
+        )
       ) : (
         <p className="py-8 text-center text-sm text-muted">{emptyText}</p>
       )}
     </section>
   );
+}
+
+function SortableItem({ id, children }: { id: string; children: (sortable: SortableState) => ReactNode }) {
+  const sortable = useSortable({ id });
+  return <>{children(sortable)}</>;
 }
 
 function PackingSkeleton() {
