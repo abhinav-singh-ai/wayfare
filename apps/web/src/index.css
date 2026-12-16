@@ -35,6 +35,17 @@
   --color-day-7: #8aa29e;
 }
 
+/* Dark travel-journal palette, applied by the header toggle (see AppShell). */
+.dark {
+  color-scheme: dark;
+  --color-paper: #16130f;
+  --color-card: #211d18;
+  --color-ink: #f3ece0;
+  --color-muted: #a89d8f;
+  --color-line: #3a332b;
+  --color-sand: #2c2620;
+}
+
 @keyframes modal-in {
   from {
     opacity: 0;
