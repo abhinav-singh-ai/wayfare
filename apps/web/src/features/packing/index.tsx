@@ -147,7 +147,7 @@ export default function PackingPage() {
       <div className="grid gap-5 lg:grid-cols-2">
         {sections.map((s) => {
           const sectionItems = s.items;
-          const visible = hidePacked ? sectionItems.filter((i) => !i.checked) : sectionItems;
+          const visible = hidePacked ? sectionItems.filter((i) => !(i.checked || i.quantity > 1)) : sectionItems;
           const sectionPacked = sectionItems.filter((i) => i.checked).length;
           return (
             <PackingSection
