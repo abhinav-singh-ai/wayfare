@@ -14,7 +14,8 @@
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "db:migrate": "pnpm --filter @wayfare/api db:migrate",
     "db:seed": "pnpm --filter @wayfare/api db:seed",
-    "db:reset": "pnpm --filter @wayfare/api db:reset"
+    "db:reset": "pnpm --filter @wayfare/api db:reset",
+    "db:seed-places": "pnpm --filter @wayfare/api db:seed-places"
   },
   "devDependencies": {
     "typescript": "^7.0.2"

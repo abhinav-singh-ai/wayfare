@@ -11,6 +11,7 @@ import { itineraryRoutes } from './routes/itinerary';
 import { memberRoutes } from './routes/members';
 import { overviewRoutes } from './routes/overview';
 import { packingRoutes } from './routes/packing';
+import { placesRoutes } from './routes/places';
 import { tripRoutes } from './routes/trips';
 
 export function createApp(db: Db, opts: { log?: boolean } = {}) {
@@ -33,6 +34,7 @@ export function createApp(db: Db, opts: { log?: boolean } = {}) {
   authed.route('/', packingRoutes(db));
   authed.route('/', memberRoutes(db));
   authed.route('/', overviewRoutes(db));
+  authed.route('/', placesRoutes(db));
   api.route('/', authed);
 
   app.route('/api', api);

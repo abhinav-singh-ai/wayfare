@@ -11,7 +11,8 @@
     "build": "echo 'api runs from source with tsx'",
     "db:migrate": "node --import tsx src/db/cli.ts migrate",
     "db:seed": "node --import tsx src/db/cli.ts seed",
-    "db:reset": "node --import tsx src/db/cli.ts reset"
+    "db:reset": "node --import tsx src/db/cli.ts reset",
+    "db:seed-places": "node --import tsx src/db/seed-places.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

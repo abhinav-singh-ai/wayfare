@@ -172,3 +172,14 @@ export interface ApiErrorBody {
 }
 
 export type CurrencyCode = 'EUR' | 'USD' | 'GBP' | 'JPY' | 'INR' | 'AUD' | 'CAD' | 'CHF' | 'MXN' | 'THB';
+
+/** A searchable place from the places catalogue. `kind` matches the stop kinds. */
+export interface Place {
+  id: string;
+  name: string;
+  city: string;
+  country: string;
+  lat: number;
+  lng: number;
+  kind: StopKind;
+}
