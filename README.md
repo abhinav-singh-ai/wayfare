@@ -34,6 +34,7 @@ All optional, read from the environment:
 | `API_PORT` | `4000` | API port (the web dev server proxies `/api` here) |
 | `WEB_PORT` | `5173` | Web dev server port |
 | `DATABASE_PATH` | `apps/api/data/wayfare.db` | SQLite file, relative to the repo root |
+| `WEATHER_PROVIDER` | unset | Set to `live` to use real forecasts from [Open-Meteo](https://open-meteo.com) (no API key) for trip days within the next 16 days. Anything else, or any failure, uses the simulated forecast. |
 
 ## Scripts
 

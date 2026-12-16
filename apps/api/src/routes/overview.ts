@@ -53,10 +53,11 @@ export function overviewRoutes(db: Db) {
     return c.json({ summary });
   });
 
-  r.get('/trips/:tripId/weather', (c) => {
+  r.get('/trips/:tripId/weather', async (c) => {
     const { trip } = requireTripRole(db, c, c.req.param('tripId'), 'viewer');
     const days = tripDates(trip.startDate, trip.endDate);
-    const response: WeatherResponse = { source: 'mock', days: forecast(trip.destination, days) };
+    const live = process.env.WEATHER_PROVIDER === 'live' ? await liveForecast(trip.destination, days) : null;
+    const response: WeatherResponse = live ? { source: 'live', days: live } : { source: 'mock', days: forecast(trip.destination, days) };
     return c.json(response);
   });
 
@@ -67,6 +68,103 @@ export function overviewRoutes(db: Db) {
 export function tripDates(startDate: string, endDate: string): string[] {
   const count = Math.min(tripLength(startDate, endDate), MAX_FORECAST_DAYS);
   return Array.from({ length: Math.max(0, count) }, (_, i) => addDays(startDate, i));
+}
+
+/* ---------- Live forecast: Open-Meteo (no API key) ---------- */
+
+const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const LIVE_HORIZON_DAYS = 16; // Open-Meteo forecasts today plus the next 15 days
+const LIVE_TIMEOUT_MS = 5_000;
+const LIVE_CACHE_TTL_MS = 30 * 60_000;
+
+const liveCache = new Map<string, { expiresAt: number; days: WeatherDay[] }>();
+
+/** Forget cached live forecasts (used by tests). */
+export function clearLiveWeatherCache(): void {
+  liveCache.clear();
+}
+
+/** Map a WMO weather interpretation code to one of our conditions. */
+export function conditionFromWmo(code: number): WeatherCondition {
+  if (code <= 1) return 'sunny';
+  if (code === 2) return 'partly-cloudy';
+  if (code === 3) return 'cloudy';
+  if (code === 45 || code === 48) return 'fog';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if (code >= 95) return 'storm';
+  return 'cloudy';
+}
+
+async function fetchJson(url: URL): Promise<unknown> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(LIVE_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`Open-Meteo responded ${res.status}`);
+  return res.json();
+}
+
+/**
+ * Real forecast for the trip dates that fall within the next 16 days, or null when the provider
+ * can't help (dates out of range, unknown place, network error, timeout, unexpected payload).
+ * Callers fall back to the mock forecast on null.
+ */
+export async function liveForecast(destination: string, dates: string[]): Promise<WeatherDay[] | null> {
+  const today = todayIso();
+  const lastLiveDay = addDays(today, LIVE_HORIZON_DAYS - 1);
+  const wanted = dates.filter((d) => d >= today && d <= lastLiveDay);
+  if (wanted.length === 0) return null;
+
+  const key = `${destination.trim().toLowerCase()}|${wanted[0]}|${wanted[wanted.length - 1]}`;
+  const cached = liveCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.days;
+
+  try {
+    const geoUrl = new URL(GEOCODE_URL);
+    geoUrl.searchParams.set('name', destination);
+    geoUrl.searchParams.set('count', '1');
+    const geo = (await fetchJson(geoUrl)) as { results?: { latitude: number; longitude: number }[] };
+    const place = geo.results?.[0];
+    if (!place || typeof place.latitude !== 'number' || typeof place.longitude !== 'number') return null;
+
+    const url = new URL(FORECAST_URL);
+    url.searchParams.set('latitude', String(place.latitude));
+    url.searchParams.set('longitude', String(place.longitude));
+    url.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weathercode');
+    url.searchParams.set('timezone', 'auto');
+    url.searchParams.set('start_date', wanted[0]!);
+    url.searchParams.set('end_date', wanted[wanted.length - 1]!);
+    const body = (await fetchJson(url)) as {
+      daily?: {
+        time: string[];
+        temperature_2m_max: (number | null)[];
+        temperature_2m_min: (number | null)[];
+        precipitation_probability_max: (number | null)[];
+        weathercode: (number | null)[];
+      };
+    };
+    const daily = body.daily;
+    if (!daily || !Array.isArray(daily.time)) return null;
+
+    const days: WeatherDay[] = [];
+    for (let i = 0; i < daily.time.length; i++) {
+      const high = daily.temperature_2m_max[i];
+      const low = daily.temperature_2m_min[i];
+      const code = daily.weathercode[i];
+      if (typeof high !== 'number' || typeof low !== 'number' || typeof code !== 'number') return null;
+      days.push({
+        date: daily.time[i]!,
+        condition: conditionFromWmo(code),
+        highC: Math.round(high),
+        lowC: Math.round(low),
+        precipitationPct: Math.round(daily.precipitation_probability_max[i] ?? 0),
+      });
+    }
+    if (days.length === 0) return null;
+    liveCache.set(key, { expiresAt: Date.now() + LIVE_CACHE_TTL_MS, days });
+    return days;
+  } catch {
+    return null;
+  }
 }
 
 /* ---------- Mock forecast: pure and deterministic ---------- */
