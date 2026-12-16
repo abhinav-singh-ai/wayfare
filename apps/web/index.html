@@ -6,6 +6,16 @@
     <meta name="theme-color" content="#F6F1E7" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Wayfare — plan trips together</title>
+    <script>
+      // Apply the saved or system theme before first paint to avoid a flash.
+      (function () {
+        try {
+          var stored = localStorage.getItem('wayfare-theme');
+          var dark = stored === 'dark' || (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,7 +1,29 @@
-import { Avatar } from '@wayfare/ui';
-import { LogOut } from 'lucide-react';
+import { Avatar, IconButton } from '@wayfare/ui';
+import { LogOut, Moon, Sun } from 'lucide-react';
+import { useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router';
 import { useLogout, useUser } from '../lib/auth';
+
+const THEME_KEY = 'wayfare-theme';
+
+function readIsDark() {
+  return document.documentElement.classList.contains('dark');
+}
+
+function useTheme() {
+  const [dark, setDark] = useState(readIsDark);
+  const toggle = () => {
+    const next = !dark;
+    document.documentElement.classList.toggle('dark', next);
+    try {
+      localStorage.setItem(THEME_KEY, next ? 'dark' : 'light');
+    } catch {
+      // Storage may be unavailable (private mode); the theme still applies for this page.
+    }
+    setDark(next);
+  };
+  return { dark, toggle };
+}
 
 export function Logo() {
   return (
@@ -20,6 +42,7 @@ export function AppShell() {
   const user = useUser();
   const logout = useLogout();
   const navigate = useNavigate();
+  const theme = useTheme();
 
   return (
     <div className="min-h-dvh">
@@ -30,6 +53,14 @@ export function AppShell() {
             <Link to="/trips" className="rounded-full px-3 py-1.5 text-sm font-semibold text-ink/80 hover:bg-sand/60 hover:text-ink">
               My trips
             </Link>
+            <IconButton
+              label={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="ml-1"
+              onClick={theme.toggle}
+              data-testid="theme-toggle"
+            >
+              {theme.dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </IconButton>
             <div className="ml-2 flex items-center gap-2 border-l border-line pl-3" data-testid="current-user">
               <Avatar name={user.name} color={user.avatarColor} size={30} />
               <span className="hidden text-sm font-semibold sm:inline">{user.name.split(' ')[0]}</span>

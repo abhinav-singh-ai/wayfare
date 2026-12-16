@@ -3,7 +3,7 @@ import { Card } from '@wayfare/ui';
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CATEGORY_COLORS, CATEGORY_ORDER } from './meta';
 
-const TOOLTIP_STYLE = { borderRadius: 12, border: '1px solid #E4DAC8', background: '#FFFDF8', fontSize: 12, boxShadow: 'none' };
+const TOOLTIP_STYLE = { borderRadius: 12, border: '1px solid var(--color-line)', background: 'var(--color-card)', color: 'var(--color-ink)', fontSize: 12, boxShadow: 'none' };
 
 export function CategoryChart({ expenses, currency }: { expenses: Expense[]; currency: CurrencyCode }) {
   const data = CATEGORY_ORDER.map((c) => ({
