@@ -8,6 +8,7 @@ import {
   parseMoneyInput,
   tripLength,
   type CreateStopInput,
+  type Place,
   type Stop,
   type StopKind,
 } from '@wayfare/shared';
@@ -16,6 +17,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { tripKeys, useTripContext } from '../../lib/trips';
 import { KIND_ICONS, formatDuration } from './board';
+import { PlaceSearch } from './PlaceSearch';
 
 interface FormState {
   title: string;
@@ -97,6 +99,9 @@ export function StopModal({ open, onClose, stop, defaultDay }: StopModalProps) {
     },
   });
 
+  const fillFromPlace = (p: Place) =>
+    setForm((f) => ({ ...f, title: p.name, kind: p.kind, placeName: `${p.name}, ${p.city}`, lat: p.lat.toString(), lng: p.lng.toString() }));
+
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
   const apiFields = save.error instanceof ApiError ? save.error.fields : {};
   const errors = { ...apiFields, ...localErrors };
@@ -162,8 +167,9 @@ export function StopModal({ open, onClose, stop, defaultDay }: StopModalProps) {
         }
       >
         <form id="stop-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+          {!stop && <PlaceSearch onPick={fillFromPlace} />}
           <Field label="Title" error={errors.title} className="sm:col-span-2">
-            {(p) => <Input {...p} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Time Out Market" autoFocus />}
+            {(p) => <Input {...p} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Time Out Market" autoFocus={!!stop} />}
           </Field>
           <Field label="Kind" error={errors.kind}>
             {(p) => (
