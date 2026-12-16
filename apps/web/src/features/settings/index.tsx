@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { COVER_COLORS, CURRENCY_CODES, tripLength, type CurrencyCode, type TripWithMembers, type UpdateTripInput } from '@wayfare/shared';
 import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, cn, useToast } from '@wayfare/ui';
-import { AlertTriangle, Lock, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, Lock, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { api, ApiError } from '../../lib/api';
@@ -28,6 +28,7 @@ export default function SettingsPage() {
       </div>
       {/* Keyed so the form resets to the saved values after a save. */}
       <SettingsForm key={`${trip.name}|${trip.destination}|${trip.startDate}|${trip.endDate}|${trip.currency}|${trip.coverColor}`} trip={trip} />
+      <DuplicateTrip trip={trip} />
       <DangerZone trip={trip} />
     </div>
   );
@@ -146,6 +147,44 @@ function SettingsForm({ trip }: { trip: TripWithMembers }) {
         </div>
       </form>
     </Card>
+  );
+}
+
+/* ---------- Duplicate ---------- */
+
+function DuplicateTrip({ trip }: { trip: TripWithMembers }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const duplicate = useMutation({
+    mutationFn: () => api.post<{ trip: TripWithMembers }>(`/trips/${trip.id}/duplicate`),
+    onSuccess: ({ trip: copy }) => {
+      qc.invalidateQueries({ queryKey: tripKeys.all });
+      toast({ title: 'Trip duplicated', description: `${trip.title} was copied to ${copy.name}`, tone: 'success' });
+      navigate(`/trips/${copy.id}`);
+    },
+  });
+
+  return (
+    <section aria-labelledby="duplicate-heading">
+      <Card className="p-6">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Duplicate</p>
+        <h3 id="duplicate-heading" className="font-display text-2xl">
+          Start a new trip from this one
+        </h3>
+        <p className="mb-4 mt-1 text-sm text-muted">
+          Copies the dates, itinerary stops and packing list (everything unpacked) into a new trip that only you can see. Expenses and people are not copied.
+        </p>
+        <Button variant="secondary" icon={<Copy className="size-4" />} loading={duplicate.isPending} onClick={() => duplicate.mutate()} data-testid="duplicate-trip">
+          Duplicate trip
+        </Button>
+        {duplicate.error && (
+          <p role="alert" className="mt-3 text-sm text-danger">
+            {duplicate.error.message}
+          </p>
+        )}
+      </Card>
+    </section>
   );
 }
 
