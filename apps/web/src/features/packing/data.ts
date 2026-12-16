@@ -1,0 +1,96 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { PackingCategory, PackingItem } from '@wayfare/shared';
+import { useToast } from '@wayfare/ui';
+import { api } from '../../lib/api';
+
+export interface PackingData {
+  items: PackingItem[];
+}
+
+export interface NewPackingItem {
+  label: string;
+  category: PackingCategory;
+  assigneeId: string | null;
+  quantity: number;
+}
+
+export const packingKey = (tripId: string) => ['trip', tripId, 'packing'] as const;
+
+export function usePacking(tripId: string) {
+  return useQuery({
+    queryKey: packingKey(tripId),
+    queryFn: () => api.get<PackingData>(`/trips/${tripId}/packing`),
+  });
+}
+
+/** Shared mutations for one trip's packing list. Optimistic where the user sees the change immediately. */
+export function usePackingMutations(tripId: string) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const key = packingKey(tripId);
+
+  const invalidate = () => qc.invalidateQueries({ queryKey: key });
+
+  const setItems = (update: (items: PackingItem[]) => PackingItem[]) =>
+    qc.setQueryData<PackingData>(key, (data) => (data ? { items: update(data.items) } : data));
+
+  /** Cancel in-flight reads, snapshot the cache and apply a local change. Returns the snapshot for rollback. */
+  const optimistic = async (update: (items: PackingItem[]) => PackingItem[]) => {
+    await qc.cancelQueries({ queryKey: key });
+    const previous = qc.getQueryData<PackingData>(key);
+    setItems(update);
+    return { previous };
+  };
+
+  const rollback = (context: { previous?: PackingData } | undefined) => {
+    if (context?.previous) qc.setQueryData(key, context.previous);
+  };
+
+  const setChecked = useMutation({
+    mutationFn: ({ id, checked }: { id: string; checked: boolean }) => api.patch<{ item: PackingItem }>(`/packing/${id}`, { checked }),
+    onMutate: ({ id, checked }) => optimistic((items) => items.map((i) => (i.id === id ? { ...i, checked } : i))),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast({ title: 'Could not update that item', description: 'Your change was reverted.', tone: 'error' });
+    },
+    onSettled: invalidate,
+  });
+
+  const add = useMutation({
+    mutationFn: (input: NewPackingItem) => api.post<{ item: PackingItem }>(`/trips/${tripId}/packing`, input),
+    onSuccess: invalidate,
+    onError: (err) => toast({ title: 'Could not add that item', description: (err as Error).message, tone: 'error' }),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) => api.del(`/packing/${id}`),
+    onMutate: (id) => optimistic((items) => items.filter((i) => i.id !== id)),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast({ title: 'Could not remove that item', tone: 'error' });
+    },
+    onSettled: invalidate,
+  });
+
+  /** Re-create a deleted item at its old index. The new row gets a new id, so this is a fresh create plus a reorder. */
+  const restore = async (item: PackingItem, index: number) => {
+    try {
+      const { item: created } = await api.post<{ item: PackingItem }>(`/trips/${tripId}/packing`, {
+        label: item.label,
+        category: item.category,
+        assigneeId: item.assigneeId,
+        quantity: item.quantity,
+      });
+      if (item.checked) await api.patch(`/packing/${created.id}`, { checked: true });
+      const others = (qc.getQueryData<PackingData>(key)?.items ?? []).map((i) => i.id).filter((id) => id !== created.id);
+      others.splice(Math.min(index, others.length), 0, created.id);
+      await api.post(`/trips/${tripId}/packing/reorder`, { ids: others });
+    } catch (err) {
+      toast({ title: 'Could not restore that item', description: (err as Error).message, tone: 'error' });
+    } finally {
+      invalidate();
+    }
+  };
+
+  return { setChecked, add, remove, restore, invalidate };
+}
