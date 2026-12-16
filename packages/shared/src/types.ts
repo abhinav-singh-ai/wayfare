@@ -172,3 +172,12 @@ export interface ApiErrorBody {
 }
 
 export type CurrencyCode = 'EUR' | 'USD' | 'GBP' | 'JPY' | 'INR' | 'AUD' | 'CAD' | 'CHF' | 'MXN' | 'THB';
+
+/** Who is looking at a trip right now (live presence). */
+export type PresenceUser = Pick<User, 'id' | 'name' | 'avatarColor'>;
+
+/** Messages the server pushes over `/api/presence?tripId=…`. */
+export type PresenceMessage =
+  | { type: 'snapshot'; users: PresenceUser[] }
+  | { type: 'join'; user: PresenceUser }
+  | { type: 'leave'; user: PresenceUser };
