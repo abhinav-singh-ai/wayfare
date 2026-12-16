@@ -61,6 +61,50 @@ export function memberRoutes(db: Db) {
     return c.json({ ok: true });
   });
 
+  /** Copy a trip, its stops and its packing list (unchecked) into a new trip owned by the caller. */
+  r.post('/trips/:tripId/duplicate', (c) => {
+    const { trip } = requireTripRole(db, c, c.req.param('tripId'), 'owner');
+    const user = c.get('user');
+    const now = nowIso();
+    const copyId = newId('trp');
+    // Trip names are capped at 80 characters, so shorten the original to leave room for the suffix.
+    const suffix = ' (copy)';
+    const name = `${trip.name.slice(0, 80 - suffix.length).trimEnd()}${suffix}`;
+
+    tx(db, () => {
+      db.prepare(
+        'INSERT INTO trips (id, name, destination, startDate, endDate, currency, coverColor, ownerId, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(copyId, name, trip.destination, trip.startDate, trip.endDate, trip.currency, trip.coverColor, user.id, now);
+      db.prepare("INSERT INTO tripMembers (tripId, userId, role, joinedAt) VALUES (?, ?, 'owner', ?)").run(copyId, user.id, now);
+
+      const stops = db
+        .prepare(
+          'SELECT dayIndex, position, title, kind, placeName, lat, lng, startTime, durationMin, notes, costEstimateCents FROM stops WHERE tripId = ? ORDER BY rowid',
+        )
+        .all(trip.id) as Record<string, string | number | null>[];
+      const insertStop = db.prepare(
+        `INSERT INTO stops (id, tripId, dayIndex, position, title, kind, placeName, lat, lng, startTime, durationMin, notes, costEstimateCents, createdBy, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const s of stops) {
+        insertStop.run(newId('stp'), copyId, s.dayIndex!, s.position!, s.title!, s.kind!, s.placeName!, s.lat!, s.lng!, s.startTime!, s.durationMin!, s.notes!, s.costEstimateCents!, user.id, now);
+      }
+
+      const items = db
+        .prepare('SELECT label, category, assigneeId, quantity, position FROM packingItems WHERE tripId = ? ORDER BY position, rowid')
+        .all(trip.id) as { label: string; category: string; assigneeId: string | null; quantity: number; position: number }[];
+      const insertItem = db.prepare(
+        'INSERT INTO packingItems (id, tripId, label, category, assigneeId, quantity, checked, position, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)',
+      );
+      for (const item of items) {
+        // The copy only has one member so far: keep the caller's own items, make everyone else's shared.
+        const assignee = item.assigneeId === user.id ? user.id : null;
+        insertItem.run(newId('pck'), copyId, item.label, item.category, assignee, item.quantity, item.position, now);
+      }
+    });
+    return c.json({ trip: tripWithMembers(db, getTrip(db, copyId)!, 'owner') }, 201);
+  });
+
   /* ---------- Members ---------- */
 
   r.get('/trips/:tripId/members', (c) => {
