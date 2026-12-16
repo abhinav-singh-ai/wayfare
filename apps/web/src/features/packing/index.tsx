@@ -140,7 +140,7 @@ export default function PackingPage() {
         <EmptyState
           icon={<Luggage className="size-8" />}
           title="Nothing to pack yet"
-          body={canEdit ? 'Add the first item in any section below. Shared items are for everyone; personal ones belong to one traveller.' : 'The packing list is empty for now.'}
+          body="Start with the passports."
         />
       )}
 
