@@ -3,7 +3,7 @@ import { createPackingItemSchema, packingCategorySchema, reorderPackingSchema, t
 import { z } from 'zod';
 import { newId, nowIso, tx, type Db } from '../db';
 import type { AppEnv } from '../env';
-import { badRequest, notFound, parseBody } from '../lib/http';
+import { badRequest, forbidden, notFound, parseBody } from '../lib/http';
 import { getRole, requireRoleForChild, requireTripRole } from '../lib/permissions';
 
 // Owner: Packing feature. Mounted under /api in app.ts.
@@ -73,8 +73,14 @@ export function packingRoutes(db: Db) {
 
   r.patch('/packing/:id', async (c) => {
     const id = c.req.param('id');
-    const { trip } = requireRoleForChild(db, c, 'packingItems', id, 'editor');
+    const { trip, role } = requireRoleForChild(db, c, 'packingItems', id, 'viewer');
     const input = await parseBody(c, patchSchema);
+    if (role === 'viewer') {
+      // Viewers may only tick off (or untick) items assigned to them, and change nothing else.
+      const sent = Object.keys(input).filter((k) => input[k as keyof typeof input] !== undefined);
+      if (sent.length === 0 || sent.some((k) => k !== 'checked')) throw forbidden('Viewers can only tick off their own items');
+      if (getItem(db, id)?.assigneeId !== c.get('user').id) throw forbidden('Viewers can only tick off items assigned to them');
+    }
     assertAssignee(db, trip.id, input.assigneeId);
 
     // Column names come from this fixed map, never from the request.

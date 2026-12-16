@@ -136,4 +136,41 @@ describe('packing list', () => {
     const after = await json(maya.get(lisbon));
     expect(after.items[0].checked).toBe(items[0].checked);
   });
+
+  describe('viewers ticking their own items', () => {
+    async function setup() {
+      const { app } = makeTestApp();
+      const maya = await loginAs(app, DEMO_USERS.maya.email);
+      const sam = await loginAs(app, DEMO_USERS.sam.email);
+      const { items } = await json(maya.get(lisbon));
+      const own = items.find((i: { assigneeId: string | null }) => i.assigneeId === DEMO_USERS.sam.id);
+      const other = items.find((i: { assigneeId: string | null }) => i.assigneeId !== DEMO_USERS.sam.id);
+      return { maya, sam, own, other };
+    }
+
+    it('lets a viewer tick an item assigned to them', async () => {
+      const { sam, own } = await setup();
+      const res = await sam.patch(`/packing/${own.id}`, { checked: !own.checked });
+      expect(res.status).toBe(200);
+      expect((await json(res)).item.checked).toBe(!own.checked);
+    });
+
+    it("does not let a viewer tick someone else's item", async () => {
+      const { maya, sam, other } = await setup();
+      expect((await sam.patch(`/packing/${other.id}`, { checked: !other.checked })).status).toBe(403);
+      const after = await json(maya.get(lisbon));
+      expect(after.items.find((i: { id: string }) => i.id === other.id).checked).toBe(other.checked);
+    });
+
+    it('does not let a viewer edit anything else on their own item', async () => {
+      const { maya, sam, own } = await setup();
+      expect((await sam.patch(`/packing/${own.id}`, { label: 'Renamed' })).status).toBe(403);
+      expect((await sam.patch(`/packing/${own.id}`, { checked: true, quantity: 5 })).status).toBe(403);
+      expect((await sam.patch(`/packing/${own.id}`, { assigneeId: null })).status).toBe(403);
+      const after = await json(maya.get(lisbon));
+      const item = after.items.find((i: { id: string }) => i.id === own.id);
+      expect(item.label).toBe(own.label);
+      expect(item.checked).toBe(own.checked);
+    });
+  });
 });

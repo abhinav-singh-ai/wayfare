@@ -13,6 +13,7 @@ import { Avatar, EmptyState, ErrorState, ProgressBar, SegmentedControl, Skeleton
 import { Luggage } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 import { useTripContext } from '../../lib/trips';
+import { useUser } from '../../lib/auth';
 import { EditItemModal } from './EditItemModal';
 import { usePacking, usePackingMutations } from './data';
 import { ItemRow, type SortableState } from './ItemRow';
@@ -24,6 +25,7 @@ const CATEGORIES = Object.keys(PACKING_CATEGORY_LABELS) as PackingCategory[];
 
 export default function PackingPage() {
   const { trip, canEdit, members, memberById } = useTripContext();
+  const me = useUser();
   const { data, isLoading, error, refetch } = usePacking(trip.id);
   const { setChecked, add, remove, restore, update, reorder } = usePackingMutations(trip.id);
   const toast = useToast();
@@ -176,6 +178,7 @@ export default function PackingPage() {
                 <ItemRow
                   item={item}
                   canEdit={canEdit}
+                  canToggle={canEdit || item.assigneeId === me.id}
                   showAssignee={view === 'category'}
                   assignee={memberById(item.assigneeId)}
                   sortable={sortable}

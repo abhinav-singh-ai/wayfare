@@ -10,6 +10,8 @@ export type SortableState = ReturnType<typeof useSortable>;
 interface ItemRowProps {
   item: PackingItem;
   canEdit: boolean;
+  /** Can tick this item: editors always, viewers only on items assigned to them. */
+  canToggle?: boolean;
   /** Category view shows who the item belongs to. Person view already groups by assignee. */
   showAssignee?: boolean;
   assignee?: Member | null;
@@ -22,7 +24,7 @@ interface ItemRowProps {
   onDelete: () => void;
 }
 
-export function ItemRow({ item, canEdit, showAssignee, assignee, sortable, onToggle, onRename, onEdit, onQuantity, onDelete }: ItemRowProps) {
+export function ItemRow({ item, canEdit, canToggle = canEdit, showAssignee, assignee, sortable, onToggle, onRename, onEdit, onQuantity, onDelete }: ItemRowProps) {
   const checkboxId = `packing-check-${item.id}`;
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(item.label);
@@ -65,14 +67,14 @@ export function ItemRow({ item, canEdit, showAssignee, assignee, sortable, onTog
         </IconButton>
       )}
 
-      <label htmlFor={checkboxId} className={cn('flex min-w-0 flex-1 items-center gap-3.5', canEdit ? 'cursor-pointer' : 'cursor-default')}>
+      <label htmlFor={checkboxId} className={cn('flex min-w-0 flex-1 items-center gap-3.5', canToggle ? 'cursor-pointer' : 'cursor-default')}>
         {/* Real checkbox, visually hidden. The siblings after it are styled from its checked state via peer-*. */}
         <input
           id={checkboxId}
           type="checkbox"
           className="peer sr-only"
           checked={item.checked}
-          disabled={!canEdit}
+          disabled={!canToggle}
           aria-label={item.label}
           onChange={(e) => onToggle(e.target.checked)}
         />
