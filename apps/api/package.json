@@ -1,0 +1,28 @@
+{
+  "name": "@wayfare/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --import tsx src/index.ts",
+    "start": "node --import tsx src/index.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "echo 'api runs from source with tsx'",
+    "db:migrate": "node --import tsx src/db/cli.ts migrate",
+    "db:seed": "node --import tsx src/db/cli.ts seed",
+    "db:reset": "node --import tsx src/db/cli.ts reset"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.12",
+    "@wayfare/shared": "workspace:*",
+    "hono": "^5.0.3",
+    "zod": "^4.6.7"
+  }
+}

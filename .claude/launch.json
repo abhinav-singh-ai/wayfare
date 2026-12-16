@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "wayfare-api",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@wayfare/api", "start"],
+      "port": 4000
+    },
+    {
+      "name": "wayfare-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@wayfare/web", "dev"],
+      "port": 5173
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/fraunces';
+@import '@fontsource-variable/manrope';
+@import 'leaflet/dist/leaflet.css';
+
+/* Scan the shared component package for class names too. */
+@source '../../../packages/ui/src';
+
+@theme {
+  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', ui-serif, Georgia, serif;
+
+  /* Travel-journal palette */
+  --color-paper: #f6f1e7;
+  --color-card: #fffdf8;
+  --color-ink: #1f1b16;
+  --color-muted: #6b6258;
+  --color-line: #e4dac8;
+  --color-sand: #ebe1cf;
+  --color-accent: #c8553d;
+  --color-accent-light: #f2a48f;
+  --color-moss: #2f6b4f;
+  --color-moss-light: #7fc8a0;
+  --color-sky: #2d5d7b;
+  --color-danger: #b42318;
+
+  /* Day colours, used by the itinerary and the map. Index = dayIndex % 8. */
+  --color-day-0: #c8553d;
+  --color-day-1: #2d5d7b;
+  --color-day-2: #2f6b4f;
+  --color-day-3: #e0a458;
+  --color-day-4: #6d597a;
+  --color-day-5: #b5838d;
+  --color-day-6: #3d405b;
+  --color-day-7: #8aa29e;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+  }
+  /* Subtle paper grain */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.35;
+    background-image: radial-gradient(rgba(31, 27, 22, 0.05) 1px, transparent 1px);
+    background-size: 3px 3px;
+  }
+  #root {
+    position: relative;
+    z-index: 1;
+  }
+  .font-display {
+    font-variation-settings: 'SOFT' 50, 'WONK' 1;
+  }
+}

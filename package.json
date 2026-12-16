@@ -1,0 +1,22 @@
+{
+  "name": "wayfare",
+  "private": true,
+  "description": "Plan trips together: itinerary board, map, shared expenses and packing lists.",
+  "packageManager": "pnpm@11.19.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @wayfare/api --filter @wayfare/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "db:migrate": "pnpm --filter @wayfare/api db:migrate",
+    "db:seed": "pnpm --filter @wayfare/api db:seed",
+    "db:reset": "pnpm --filter @wayfare/api db:reset"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}
