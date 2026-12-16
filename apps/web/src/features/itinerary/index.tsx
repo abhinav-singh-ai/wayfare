@@ -15,7 +15,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { tripLength, type Stop } from '@wayfare/shared';
 import { EmptyState, ErrorState, Skeleton, useToast } from '@wayfare/ui';
 import { CalendarDays } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { dayColor, tripKeys, useStops, useTripContext } from '../../lib/trips';
 import { Column } from './Column';
@@ -38,6 +38,21 @@ export default function ItineraryPage() {
   const [modal, setModal] = useState<ModalState>(null);
   const board = draft ?? serverBoard;
   const byId = useMemo(() => new Map((stops ?? []).map((s) => [s.id, s])), [stops]);
+
+  // Press N (no modifiers) to add a stop to the first day. Ignored while typing or when a dialog is open.
+  useEffect(() => {
+    if (!canEdit) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'n' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      if (document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      setModal({ stop: null, day: 0 });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canEdit]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -120,7 +135,14 @@ export default function ItineraryPage() {
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Itinerary</p>
-          <h2 className="font-display text-3xl">Plan the days</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-display text-3xl">Plan the days</h2>
+            {canEdit && (
+              <p className="inline-flex items-center gap-1.5 text-xs text-muted" data-testid="add-stop-hint">
+                Press <kbd className="rounded border border-line bg-card px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">N</kbd> to add a stop
+              </p>
+            )}
+          </div>
         </div>
         <p className="max-w-sm text-sm text-muted">
           {canEdit ? 'Drag stops between days, or focus a grip and press Space to move one with the keyboard.' : 'You can view this itinerary but not change it.'}
