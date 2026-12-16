@@ -179,3 +179,27 @@ describe('rates', () => {
     expect((await app.request('/api/rates')).status).toBe(401);
   });
 });
+
+describe('equal split rounding', () => {
+  it('gives leftover cents to the first participants so shares sum to the total', async () => {
+    const { client } = await setup();
+    const res = await client.post(`/trips/${T}/expenses`, { ...base, originalAmountCents: 10000, participants: [U.maya, U.leo, U.priya] });
+    expect(res.status).toBe(201);
+    const { expense } = await json(res);
+    expect(expense.shares.map((s: { shareCents: number }) => s.shareCents)).toEqual([3334, 3333, 3333]);
+    expect(sum(expense.shares)).toBe(10000);
+  });
+
+  it('balances net to exactly zero after settling the suggested transfers', async () => {
+    const { client } = await setup();
+    await client.post(`/trips/${T}/expenses`, { ...base, originalAmountCents: 10000, participants: [U.maya, U.leo, U.priya] });
+    const { balances, transfers } = await json(client.get(`/trips/${T}/balances`));
+    for (const t of transfers) {
+      expect((await client.post(`/trips/${T}/settlements`, t)).status).toBe(201);
+    }
+    const after = await json(client.get(`/trips/${T}/balances`));
+    for (const b of after.balances) expect(b.netCents).toBe(0);
+    expect(after.transfers).toEqual([]);
+    expect(balances.reduce((a: number, b: { netCents: number }) => a + b.netCents, 0)).toBe(0);
+  });
+});
