@@ -4,6 +4,7 @@ import {
   convertCents,
   createExpenseSchema,
   formatMoney,
+  minorUnitDigits,
   createSettlementSchema,
   type Balance,
   type BalancesResponse,
@@ -109,6 +110,29 @@ export function suggestTransfers(balances: Pick<Balance, 'userId' | 'netCents'>[
   return transfers;
 }
 
+/** Quote a CSV field when it contains a comma, quote or line break. */
+export function csvField(value: string | number): string {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Minor units to a plain decimal string in the currency's own precision (no symbol, no grouping). */
+function decimal(cents: number, currency: CurrencyCode): string {
+  const digits = minorUnitDigits(currency);
+  return (cents / 10 ** digits).toFixed(digits);
+}
+
+function slugify(name: string): string {
+  return (
+    name
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'trip'
+  );
+}
+
 export function expenseRoutes(db: Db) {
   const r = new Hono<AppEnv>();
 
@@ -117,6 +141,47 @@ export function expenseRoutes(db: Db) {
   r.get('/trips/:tripId/expenses', (c) => {
     const { trip } = requireTripRole(db, c, c.req.param('tripId'), 'viewer');
     return c.json({ expenses: loadExpenses(db, trip.id) });
+  });
+
+  r.get('/trips/:tripId/expenses.csv', (c) => {
+    const { trip } = requireTripRole(db, c, c.req.param('tripId'), 'viewer');
+    const members = listMembers(db, trip.id);
+    // One share column per member, named after their first name. Repeated first names get a numeric suffix.
+    const seen = new Map<string, number>();
+    const shareColumns = members.map((m) => {
+      const first = slugify(m.name.trim().split(/\s+/)[0] ?? '').replace(/-/g, '_');
+      const n = (seen.get(first) ?? 0) + 1;
+      seen.set(first, n);
+      return { userId: m.id, header: `share_${n === 1 ? first : `${first}_${n}`}` };
+    });
+    const names = new Map(members.map((m) => [m.id, m.name]));
+    const header = ['date', 'title', 'category', 'paid_by', 'amount', 'currency', 'original_amount', 'original_currency', 'split_type', ...shareColumns.map((s) => s.header)];
+    const lines = [header.join(',')];
+    for (const e of loadExpenses(db, trip.id).reverse()) {
+      const shareByUser = new Map(e.shares.map((s) => [s.userId, s.shareCents]));
+      lines.push(
+        [
+          e.spentOn,
+          e.title,
+          e.category,
+          names.get(e.paidBy) ?? e.paidBy,
+          decimal(e.amountCents, trip.currency),
+          trip.currency,
+          decimal(e.originalAmountCents, e.originalCurrency),
+          e.originalCurrency,
+          e.splitType,
+          ...shareColumns.map((s) => decimal(shareByUser.get(s.userId) ?? 0, trip.currency)),
+        ]
+          .map(csvField)
+          .join(','),
+      );
+    }
+    return new Response(lines.join('\r\n') + '\r\n', {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${slugify(trip.name)}-expenses.csv"`,
+      },
+    });
   });
 
   r.post('/trips/:tripId/expenses', async (c) => {
