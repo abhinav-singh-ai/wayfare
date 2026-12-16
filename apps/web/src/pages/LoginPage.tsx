@@ -1,6 +1,6 @@
 import { Button, Field, Input } from '@wayfare/ui';
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { Logo } from '../layouts/AppShell';
 import { ApiError } from '../lib/api';
 import { useLogin, useMe } from '../lib/auth';
@@ -52,6 +52,11 @@ export function LoginPage() {
           </div>
           <h1 className="font-display text-4xl">Welcome back</h1>
           <p className="mt-1 text-sm text-muted">Log in to see your trips.</p>
+          {next.startsWith('/invite/') && (
+            <p data-testid="invite-note" className="mt-4 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-sm font-medium text-accent">
+              Log in or create an account to join the trip.
+            </p>
+          )}
 
           <form className="mt-8 space-y-4" onSubmit={submit} noValidate>
             <Field label="Email" error={error?.fields.email}>
@@ -69,6 +74,13 @@ export function LoginPage() {
               Log in
             </Button>
           </form>
+
+          <p className="mt-6 text-sm text-muted">
+            New to Wayfare?{' '}
+            <Link to={params.get('next') ? `/signup?next=${encodeURIComponent(next)}` : '/signup'} className="font-semibold text-accent hover:underline" data-testid="signup-link">
+              Create an account
+            </Link>
+          </p>
 
           <section className="mt-10" aria-labelledby="demo-heading">
             <h2 id="demo-heading" className="text-xs font-bold uppercase tracking-[0.12em] text-muted">
