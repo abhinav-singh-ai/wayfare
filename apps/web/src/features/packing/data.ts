@@ -14,6 +14,8 @@ export interface NewPackingItem {
   quantity: number;
 }
 
+export type ItemPatch = Partial<Pick<PackingItem, 'label' | 'category' | 'assigneeId' | 'quantity' | 'checked'>>;
+
 export const packingKey = (tripId: string) => ['trip', tripId, 'packing'] as const;
 
 export function usePacking(tripId: string) {
@@ -72,6 +74,32 @@ export function usePackingMutations(tripId: string) {
     onSettled: invalidate,
   });
 
+  /** Edit any of label, category, assignee, quantity. Optimistic; the caller decides how to report errors. */
+  const update = useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: ItemPatch }) => api.patch<{ item: PackingItem }>(`/packing/${id}`, patch),
+    onMutate: ({ id, patch }) => optimistic((items) => items.map((i) => (i.id === id ? { ...i, ...patch } : i))),
+    onError: (_err, _vars, context) => rollback(context),
+    onSettled: invalidate,
+  });
+
+  /** Persist a new full order for the trip. Positions are set to each id's index in `ids`. */
+  const reorder = useMutation({
+    mutationFn: (ids: string[]) => api.post<{ items: PackingItem[] }>(`/trips/${tripId}/packing/reorder`, { ids }),
+    onMutate: (ids) =>
+      optimistic((items) => {
+        const byId = new Map(items.map((i) => [i.id, i]));
+        return ids.flatMap((id, position) => {
+          const item = byId.get(id);
+          return item ? [{ ...item, position }] : [];
+        });
+      }),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast({ title: 'Could not reorder the list', description: 'Your change was undone.', tone: 'error' });
+    },
+    onSettled: invalidate,
+  });
+
   /** Re-create a deleted item at its old index. The new row gets a new id, so this is a fresh create plus a reorder. */
   const restore = async (item: PackingItem, index: number) => {
     try {
@@ -92,5 +120,5 @@ export function usePackingMutations(tripId: string) {
     }
   };
 
-  return { setChecked, add, remove, restore, invalidate };
+  return { setChecked, add, remove, restore, update, reorder, invalidate };
 }
