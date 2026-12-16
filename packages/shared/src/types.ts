@@ -172,3 +172,15 @@ export interface ApiErrorBody {
 }
 
 export type CurrencyCode = 'EUR' | 'USD' | 'GBP' | 'JPY' | 'INR' | 'AUD' | 'CAD' | 'CHF' | 'MXN' | 'THB';
+
+/** A saved, reusable itinerary. Private to its owner. */
+export interface Template {
+  id: string;
+  name: string;
+  destination: string;
+  dayCount: number;
+  currency: CurrencyCode;
+  coverColor: string;
+  stopCount: number;
+  createdAt: string;
+}
