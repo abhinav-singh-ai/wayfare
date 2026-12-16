@@ -14,7 +14,7 @@ async function setup() {
   return { app, maya };
 }
 
-async function stops(c: Awaited<ReturnType<typeof loginAs>>, trip = DEMO_TRIPS.lisbon): Promise<S[]> {
+async function stops(c: Awaited<ReturnType<typeof loginAs>>, trip: string = DEMO_TRIPS.lisbon): Promise<S[]> {
   return (await json(c.get(`/trips/${trip}/stops`))).stops;
 }
 
