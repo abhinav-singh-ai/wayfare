@@ -122,14 +122,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const dismiss = useCallback((id: number) => setItems((all) => all.filter((t) => t.id !== id)), []);
 
-  const toast = useCallback(
-    (t: ToastOptions) => {
-      const id = nextId.current++;
-      setItems((all) => [...all.slice(-3), { ...t, id }]);
-      setTimeout(() => dismiss(id), t.durationMs ?? (t.action ? 6000 : 3500));
-    },
-    [dismiss],
-  );
+  const toast = useCallback((t: ToastOptions) => {
+    const id = nextId.current++;
+    setItems((all) => [...all.slice(-3), { ...t, id }]);
+  }, []);
 
   const value = useMemo(() => ({ toast }), [toast]);
 
@@ -138,39 +134,82 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4">
         {items.map((t) => (
-          <div
-            key={t.id}
-            role="status"
-            data-testid="toast"
-            className={cn(
-              'pointer-events-auto flex w-full max-w-md animate-[toast-in_200ms_ease-out] items-center gap-3 rounded-2xl px-4 py-3 text-sm shadow-xl',
-              t.tone === 'error' ? 'bg-danger text-white' : 'bg-ink text-paper',
-            )}
-          >
-            {t.tone === 'success' && <span aria-hidden className="size-2 shrink-0 rounded-full bg-moss-light" />}
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold">{t.title}</p>
-              {t.description && <p className="text-paper/70">{t.description}</p>}
-            </div>
-            {t.action && (
-              <button
-                type="button"
-                className="shrink-0 rounded-full px-3 py-1 font-bold text-accent-light hover:bg-white/10"
-                onClick={() => {
-                  t.action!.onClick();
-                  dismiss(t.id);
-                }}
-              >
-                {t.action.label}
-              </button>
-            )}
-            <button type="button" aria-label="Dismiss" className="shrink-0 text-paper/50 hover:text-paper" onClick={() => dismiss(t.id)}>
-              ×
-            </button>
-          </div>
+          <ToastView key={t.id} item={t} onDismiss={dismiss} />
         ))}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+/** Default lifetime: undo toasts stay longer so there is time to act. */
+const DEFAULT_MS = { action: 8000, plain: 4000 } as const;
+
+function ToastView({ item: t, onDismiss: dismissById }: { item: ToastItem; onDismiss: (id: number) => void }) {
+  const onDismiss = useCallback(() => dismissById(t.id), [dismissById, t.id]);
+  const duration = t.durationMs ?? (t.action ? DEFAULT_MS.action : DEFAULT_MS.plain);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+
+  // Remaining time survives pauses: the timer is cleared on pause and restarted with what was left on resume.
+  const remaining = useRef(duration);
+  const startedAt = useRef(0);
+  useEffect(() => {
+    if (paused) return;
+    startedAt.current = Date.now();
+    const timer = setTimeout(onDismiss, remaining.current);
+    return () => {
+      clearTimeout(timer);
+      remaining.current -= Date.now() - startedAt.current;
+    };
+  }, [paused, onDismiss]);
+
+  return (
+    <div
+      role="status"
+      data-testid="toast"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+      }}
+      className={cn(
+        'pointer-events-auto relative flex w-full max-w-md animate-[toast-in_200ms_ease-out] items-center gap-3 overflow-hidden rounded-2xl px-4 py-3 text-sm shadow-xl',
+        t.tone === 'error' ? 'bg-danger text-white' : 'bg-ink text-paper',
+      )}
+    >
+      {t.tone === 'success' && <span aria-hidden className="size-2 shrink-0 rounded-full bg-moss-light" />}
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{t.title}</p>
+        {t.description && <p className="text-paper/70">{t.description}</p>}
+      </div>
+      {t.action && (
+        <button
+          type="button"
+          className="shrink-0 rounded-full px-3 py-1 font-bold text-accent-light hover:bg-white/10"
+          onClick={() => {
+            t.action!.onClick();
+            onDismiss();
+          }}
+        >
+          {t.action.label}
+        </button>
+      )}
+      <button type="button" aria-label="Dismiss" className="shrink-0 text-paper/50 hover:text-paper" onClick={onDismiss}>
+        ×
+      </button>
+      {/* Time left: shrinks over the toast's lifetime and freezes while paused. */}
+      <div aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-paper/10">
+        <div
+          className="h-full origin-left bg-paper/60"
+          style={{
+            animation: `toast-progress ${duration}ms linear forwards`,
+            animationPlayState: paused ? 'paused' : 'running',
+          }}
+        />
+      </div>
+    </div>
   );
 }
 
