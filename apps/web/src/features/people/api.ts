@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { CreateInviteInput, Invite, Member } from '@wayfare/shared';
 import { api } from '../../lib/api';
 import { tripKeys } from '../../lib/trips';
+import { useMutationWithToast } from '../../lib/useMutationWithToast';
 
 export const inviteKeys = {
   list: (tripId: string) => ['trip', tripId, 'invites'] as const,
@@ -16,40 +17,37 @@ export function useInvites(tripId: string, enabled: boolean) {
 }
 
 export function useCreateInvite(tripId: string) {
-  const qc = useQueryClient();
-  return useMutation({
+  return useMutationWithToast({
     mutationFn: (input: CreateInviteInput) => api.post<{ invite: Invite }>(`/trips/${tripId}/invites`, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: inviteKeys.list(tripId) }),
+    invalidate: [inviteKeys.list(tripId)],
+    successToast: ({ invite }) => ({ title: 'Invite created', description: `Share the link with ${invite.email}`, tone: 'success' }),
   });
 }
 
-export function useRevokeInvite(tripId: string) {
-  const qc = useQueryClient();
-  return useMutation({
+export function useRevokeInvite(tripId: string, invite: Invite) {
+  return useMutationWithToast({
     mutationFn: (id: string) => api.del(`/invites/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: inviteKeys.list(tripId) }),
+    invalidate: [inviteKeys.list(tripId)],
+    successToast: () => ({ title: 'Invite revoked', description: invite.email }),
+    errorToast: (e) => ({ title: 'Could not revoke', description: e.message, tone: 'error' }),
   });
 }
 
-export function useChangeRole(tripId: string) {
-  const qc = useQueryClient();
-  return useMutation({
+export function useChangeRole(tripId: string, member: Member) {
+  return useMutationWithToast({
     mutationFn: ({ userId, role }: { userId: string; role: 'editor' | 'viewer' }) =>
       api.patch<{ member: Member }>(`/trips/${tripId}/members/${userId}`, { role }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: tripKeys.trip(tripId) });
-      qc.invalidateQueries({ queryKey: tripKeys.all });
-    },
+    invalidate: [tripKeys.trip(tripId), tripKeys.all],
+    successToast: (_data, { role }) => ({ title: 'Role updated', description: `${member.name} is now ${role === 'editor' ? 'an editor' : 'a viewer'}`, tone: 'success' }),
+    errorToast: (e) => ({ title: 'Could not change role', description: e.message, tone: 'error' }),
   });
 }
 
-export function useRemoveMember(tripId: string) {
-  const qc = useQueryClient();
-  return useMutation({
+export function useRemoveMember(tripId: string, member: Member, { isMe, tripName }: { isMe: boolean; tripName: string }) {
+  return useMutationWithToast({
     mutationFn: (userId: string) => api.del(`/trips/${tripId}/members/${userId}`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: tripKeys.trip(tripId) });
-      qc.invalidateQueries({ queryKey: tripKeys.all });
-    },
+    invalidate: [tripKeys.trip(tripId), tripKeys.all],
+    successToast: () => (isMe ? { title: 'You left the trip', description: tripName, tone: 'success' } : { title: 'Removed from trip', description: member.name, tone: 'success' }),
+    errorToast: (e) => ({ title: 'Could not remove', description: e.message, tone: 'error' }),
   });
 }

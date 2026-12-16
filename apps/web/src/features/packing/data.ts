@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PackingCategory, PackingItem } from '@wayfare/shared';
 import { useToast } from '@wayfare/ui';
 import { api } from '../../lib/api';
+import { useMutationWithToast } from '../../lib/useMutationWithToast';
 
 export interface PackingData {
   items: PackingItem[];
@@ -32,6 +33,7 @@ export function usePackingMutations(tripId: string) {
   const key = packingKey(tripId);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: key });
+  const settled = { invalidate: [key], invalidateOn: 'settled', awaitInvalidation: true } as const;
 
   const setItems = (update: (items: PackingItem[]) => PackingItem[]) =>
     qc.setQueryData<PackingData>(key, (data) => (data ? { items: update(data.items) } : data));
@@ -48,42 +50,40 @@ export function usePackingMutations(tripId: string) {
     if (context?.previous) qc.setQueryData(key, context.previous);
   };
 
-  const setChecked = useMutation({
+  const setChecked = useMutationWithToast({
+    ...settled,
     mutationFn: ({ id, checked }: { id: string; checked: boolean }) => api.patch<{ item: PackingItem }>(`/packing/${id}`, { checked }),
     onMutate: ({ id, checked }) => optimistic((items) => items.map((i) => (i.id === id ? { ...i, checked } : i))),
-    onError: (_err, _vars, context) => {
-      rollback(context);
-      toast({ title: 'Could not update that item', description: 'Your change was reverted.', tone: 'error' });
-    },
-    onSettled: invalidate,
+    onError: (_err, _vars, context) => rollback(context),
+    errorToast: () => ({ title: 'Could not update that item', description: 'Your change was reverted.', tone: 'error' }),
   });
 
-  const add = useMutation({
+  const add = useMutationWithToast({
     mutationFn: (input: NewPackingItem) => api.post<{ item: PackingItem }>(`/trips/${tripId}/packing`, input),
-    onSuccess: invalidate,
-    onError: (err) => toast({ title: 'Could not add that item', description: (err as Error).message, tone: 'error' }),
+    invalidate: [key],
+    awaitInvalidation: true,
+    errorToast: (err) => ({ title: 'Could not add that item', description: err.message, tone: 'error' }),
   });
 
-  const remove = useMutation({
+  const remove = useMutationWithToast({
+    ...settled,
     mutationFn: (id: string) => api.del(`/packing/${id}`),
     onMutate: (id) => optimistic((items) => items.filter((i) => i.id !== id)),
-    onError: (_err, _vars, context) => {
-      rollback(context);
-      toast({ title: 'Could not remove that item', tone: 'error' });
-    },
-    onSettled: invalidate,
+    onError: (_err, _vars, context) => rollback(context),
+    errorToast: () => ({ title: 'Could not remove that item', tone: 'error' }),
   });
 
   /** Edit any of label, category, assignee, quantity. Optimistic; the caller decides how to report errors. */
-  const update = useMutation({
+  const update = useMutationWithToast({
+    ...settled,
     mutationFn: ({ id, patch }: { id: string; patch: ItemPatch }) => api.patch<{ item: PackingItem }>(`/packing/${id}`, patch),
     onMutate: ({ id, patch }) => optimistic((items) => items.map((i) => (i.id === id ? { ...i, ...patch } : i))),
     onError: (_err, _vars, context) => rollback(context),
-    onSettled: invalidate,
   });
 
   /** Persist a new full order for the trip. Positions are set to each id's index in `ids`. */
-  const reorder = useMutation({
+  const reorder = useMutationWithToast({
+    ...settled,
     mutationFn: (ids: string[]) => api.post<{ items: PackingItem[] }>(`/trips/${tripId}/packing/reorder`, { ids }),
     onMutate: (ids) =>
       optimistic((items) => {
@@ -93,11 +93,8 @@ export function usePackingMutations(tripId: string) {
           return item ? [{ ...item, position }] : [];
         });
       }),
-    onError: (_err, _vars, context) => {
-      rollback(context);
-      toast({ title: 'Could not reorder the list', description: 'Your change was undone.', tone: 'error' });
-    },
-    onSettled: invalidate,
+    onError: (_err, _vars, context) => rollback(context),
+    errorToast: () => ({ title: 'Could not reorder the list', description: 'Your change was undone.', tone: 'error' }),
   });
 
   /** Re-create a deleted item at its old index. The new row gets a new id, so this is a fresh create plus a reorder. */
