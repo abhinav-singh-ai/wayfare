@@ -113,6 +113,19 @@ export const createInviteSchema = z.object({
 
 export const updateMemberSchema = z.object({ role: memberRoleSchema });
 
+export const saveTemplateSchema = z.object({
+  name: z.string().trim().min(1, 'Give the template a name').max(80).optional(),
+});
+
+/** Start a new trip from a template. End date follows from the template's length. */
+export const useTemplateSchema = z.object({
+  startDate: isoDate,
+  name: tripFields.name.optional(),
+  destination: tripFields.destination.optional(),
+  currency: currency.optional(),
+  coverColor: tripFields.coverColor.optional(),
+});
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type SignupInput = z.infer<typeof signupSchema>;
 export type CreateTripInput = z.infer<typeof createTripSchema>;
@@ -125,3 +138,5 @@ export type CreateSettlementInput = z.infer<typeof createSettlementSchema>;
 export type CreatePackingItemInput = z.input<typeof createPackingItemSchema>;
 export type UpdatePackingItemInput = z.input<typeof updatePackingItemSchema>;
 export type CreateInviteInput = z.input<typeof createInviteSchema>;
+export type SaveTemplateInput = z.infer<typeof saveTemplateSchema>;
+export type UseTemplateInput = z.infer<typeof useTemplateSchema>;
